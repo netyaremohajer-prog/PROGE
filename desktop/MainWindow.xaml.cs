@@ -525,6 +525,53 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(html) { UseShellExecute = true });
     }
 
+    private async void QueueToCloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedApplicant is not { } applicant)
+        {
+            MessageBox.Show("ابتدا متقاضی موردنظر را انتخاب کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_agentToken))
+        {
+            MessageBox.Show("برای ارسال به صف ابری، ابتدا توکن Agent را در تنظیمات ذخیره کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(applicant.CloudDocumentKey)
+            && (string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath)))
+        {
+            MessageBox.Show("برای صف ابری باید فایل مدرک واقعی پرونده موجود باشد.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/health");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException($"بررسی فضای ابری ناموفق بود: {(int)response.StatusCode}");
+            using var health = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ سلامت فضای ابری خالی است.");
+            if (!health.RootElement.TryGetProperty("documentStorageReady", out var ready) || ready.ValueKind != JsonValueKind.True)
+            {
+                MessageBox.Show("فضای R2 هنوز فعال نیست. پرونده را در صف محلی نگه دارید یا ابتدا R2 را در Cloudflare فعال کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            applicant.CloudQueueEnabled = true;
+            applicant.CloudDocumentUploadPending = string.IsNullOrWhiteSpace(applicant.CloudDocumentKey);
+            applicant.Status = "در صف";
+            applicant.NextAttemptAt = null;
+            applicant.UpdatedAt = DateTimeOffset.UtcNow;
+            SaveStore();
+            Refresh();
+            await SyncCloudAsync(false);
+            if (_store.MonitoringEnabled) await ClaimNextCloudApplicantAsync(false);
+            FormMessage.Text = "پرونده برای اشتراک‌گذاری ابری علامت‌گذاری شد؛ Claim فقط پس از تأیید بارگذاری مدرک انجام می‌شود.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("ارسال پرونده به صف ابری ناموفق بود: " + ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void SaveReceipt_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedApplicant is not { } applicant)
@@ -855,13 +902,19 @@ public partial class MainWindow : Window
 
             var now = DateTimeOffset.UtcNow;
             var iranTime = TimeZoneInfo.ConvertTime(now, GetIranTimeZone());
-            var next = _store.Applicants
+            var dueApplicants = _store.Applicants
                 .Where(a => a.Status == "در صف" && (a.NextAttemptAt is null || a.NextAttemptAt <= now))
                 .OrderBy(a => a.CreatedAt)
-                .FirstOrDefault(a => IsCityScheduleDue(a.City, iranTime));
+                .ToArray();
+            var next = dueApplicants.FirstOrDefault(a => a.CloudQueueEnabled
+                    && string.Equals(a.Id.ToString(), _activeCloudClaimId, StringComparison.OrdinalIgnoreCase)
+                    && IsCityScheduleDue(a.City, iranTime))
+                ?? dueApplicants.FirstOrDefault(a => !a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime));
             if (next is null)
             {
-                AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز یا پرونده آماده در صف.";
+                if (string.IsNullOrWhiteSpace(_activeCloudClaimId) && dueApplicants.Any(a => a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime)))
+                    await ClaimNextCloudApplicantAsync(false);
+                AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز، Claim معتبر ابری یا پرونده محلی در صف.";
                 return;
             }
 
