@@ -730,18 +730,40 @@ public partial class MainWindow : Window
             request.Content = JsonContent.Create(new { agentId = _store.AgentId, applicantId = id.ToString(), leaseSeconds = 180 });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
-            {
-                _activeCloudClaimId = null;
-                _store.ActiveCloudClaimId = "";
-                var lost = _store.Applicants.FirstOrDefault(x => x.Id == id);
-                if (lost is not null) { lost.Status = "نیازمند بررسی"; AppendApplicantNote(lost, "Lease ابری منقضی شد؛ این Agent دیگر مجاز به ادامه پردازش نیست."); lost.UpdatedAt = DateTimeOffset.UtcNow; }
-                SaveStore(); Refresh();
-                QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ ادامه پردازش متوقف و پرونده نیازمند بررسی شد."
-            }
+                StopLostCloudClaim(id, "سرور تمدید Lease را نپذیرفت؛ برای جلوگیری از پردازش تکراری، ادامه متوقف شد.");
         }
-        catch { StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود"; }
+        catch (Exception ex)
+        {
+            StopLostCloudClaim(id, "ارتباط برای تمدید Lease برقرار نشد؛ ادامه امن متوقف شد: " + ex.Message);
+            StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود";
+        }
     }
 
+    private void StopLostCloudClaim(Guid id, string reason)
+    {
+        _activeCloudClaimId = null;
+        _store.ActiveCloudClaimId = "";
+        var lost = _store.Applicants.FirstOrDefault(x => x.Id == id);
+        if (lost is not null)
+        {
+            lost.Status = "نیازمند بررسی";
+            AppendApplicantNote(lost, reason);
+            lost.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        if (_activeAutomationApplicantId == id)
+        {
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            _submissionTriggered = false;
+            _resultHandled = true;
+            CleanupDecryptedDocument();
+            try { AppointmentBrowser.CoreWebView2?.Navigate("about:blank"); } catch { }
+            AutomationStatus.Text = "مالکیت پرونده ابری قابل تأیید نیست؛ ارسال متوقف و پرونده برای بررسی انسانی کنار گذاشته شد.";
+        }
+        SaveStore();
+        Refresh();
+        QueueStatus.Text = "Lease ابری قابل تمدید نبود؛ پرونده نیازمند بررسی شد.";
+    }
 
     private const string AppointmentFormUrl = "https://ivsf.gsia.gov.af/appointment_form";
 
