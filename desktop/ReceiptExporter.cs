@@ -118,6 +118,7 @@ public static class ReceiptExporter
         ("محل سکونت", get("current_residenced")), ("تعداد اعضای خانواده", get("Number_of_children")),
         ("نام اعضای خانواده", get("Ch_names")), ("وضعیت تأهل", get("marital_status")),
         ("زبان مادری", get("mother_tongue")), ("قوم", get("thumbprint")), ("تلفن", a.Phone),
+        ("شماره تأیید NSIA", get("nsia_confirmation_number")),
         ("ایمیل", get("email_address")), ("آدرس", get("post_address")), ("شهر ثبت‌نام", a.City),
         ("نوع مدرک", get("team_detail")), ("شماره مدرک", get("foreign_document_number")),
         ("یادداشت", a.Note), ("وضعیت پرونده", a.Status)
