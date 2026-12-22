@@ -536,9 +536,10 @@ public partial class MainWindow : Window
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
             push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
             push.Content = JsonContent.Create(new { items = payload, deletedIds = _store.DeletedApplicantIds.ToArray() });
+            var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            push.Content = JsonContent.Create(new { items = payload, deletedIds = deletedIdsSent });
             using var pushed = await Http.SendAsync(push);
             if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
-            _store.DeletedApplicantIds.Clear();
 
             using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync");
             pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
@@ -546,6 +547,12 @@ public partial class MainWindow : Window
             if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
             var cloud = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
             var changed = false;
+            if (deletedIdsSent.Length > 0)
+            {
+                var sent = deletedIdsSent.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _store.DeletedApplicantIds.RemoveAll(id => sent.Contains(id));
+                changed = true;
+            }
             var deleted = cloud.DeletedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (deleted.Count > 0) { var removed = _store.Applicants.RemoveAll(x => deleted.Contains(x.Id.ToString())); changed |= removed > 0; }
             foreach (var remote in cloud.Items)
