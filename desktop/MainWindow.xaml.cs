@@ -633,7 +633,16 @@ public partial class MainWindow : Window
             else
                 await InspectAutomationPageAsync(id);
         }
-        catch (Exception ex) { AutomationStatus.Text = "آماده‌سازی فرم ناموفق بود: " + ex.Message; }
+        catch (Exception ex)
+        {
+            if (_activeAutomationApplicantId is Guid failedId && _store.Applicants.FirstOrDefault(x => x.Id == failedId) is { } failed)
+            {
+                MarkApplicantForReview(failed, "آماده‌سازی مرورگر/بارگذاری مدرک ناموفق بود: " + ex.Message);
+                _activeAutomationApplicantId = null;
+                _preparedApplicantId = null;
+            }
+            AutomationStatus.Text = "آماده‌سازی فرم ناموفق بود: " + ex.Message;
+        }
     }
 
     private async Task PrepareApplicantFormAsync(Guid id)
@@ -680,7 +689,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        await AttachApplicantDocumentAsync(applicant.DocumentPath);
         _preparedApplicantId = id;
         applicant.Status = "در انتظار CAPTCHA";
         applicant.UpdatedAt = DateTimeOffset.UtcNow;
