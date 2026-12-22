@@ -184,9 +184,6 @@ public partial class MainWindow : Window
                 await SendHeartbeatAsync();
                 await RenewActiveLeaseAsync();
                 await SyncCloudAsync(false);
-                if (_store.MonitoringEnabled && _store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId)
-                    && !_claimingCloud && !_store.Applicants.Any(a => a.Status == "در صف"))
-                    await ClaimNextCloudApplicantAsync(false);
             }
             finally { _agentTickRunning = false; }
         };
@@ -563,7 +560,6 @@ public partial class MainWindow : Window
             SaveStore();
             Refresh();
             await SyncCloudAsync(false);
-            if (_store.MonitoringEnabled) await ClaimNextCloudApplicantAsync(false);
             FormMessage.Text = "پرونده برای اشتراک‌گذاری ابری علامت‌گذاری شد؛ Claim فقط پس از تأیید بارگذاری مدرک انجام می‌شود.";
         }
         catch (Exception ex)
@@ -673,7 +669,7 @@ public partial class MainWindow : Window
 
     private async void ClaimNextCloud_Click(object sender, RoutedEventArgs e) => await ClaimNextCloudApplicantAsync(true);
 
-    private async Task ClaimNextCloudApplicantAsync(bool showMessage)
+    private async Task ClaimNextCloudApplicantAsync(bool showMessage, string? cityFilter = null)
     {
         if (string.IsNullOrWhiteSpace(_agentToken)) { if (showMessage) MessageBox.Show("ابتدا توکن Agent را در تنظیمات وارد و ذخیره کنید."); return; }
         if (!string.IsNullOrWhiteSpace(_activeCloudClaimId)) { if (showMessage) MessageBox.Show("یک پرونده ابری در حال پردازش است."); return; }
@@ -683,7 +679,7 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180 });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180, city = cityFilter ?? "" });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
             using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
@@ -855,8 +851,6 @@ public partial class MainWindow : Window
         try
         {
             await EnsureAutomationBrowserAsync();
-            if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && !_store.Applicants.Any(x => x.Status == "در صف"))
-                await ClaimNextCloudApplicantAsync(false);
         }
         catch (Exception ex)
         {
@@ -912,8 +906,9 @@ public partial class MainWindow : Window
                 ?? dueApplicants.FirstOrDefault(a => !a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime));
             if (next is null)
             {
-                if (string.IsNullOrWhiteSpace(_activeCloudClaimId) && dueApplicants.Any(a => a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime)))
-                    await ClaimNextCloudApplicantAsync(false);
+                var cloudCandidate = dueApplicants.FirstOrDefault(a => a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime));
+                if (string.IsNullOrWhiteSpace(_activeCloudClaimId) && cloudCandidate is not null)
+                    await ClaimNextCloudApplicantAsync(false, cloudCandidate.City);
                 AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز، Claim معتبر ابری یا پرونده محلی در صف.";
                 return;
             }
@@ -1344,8 +1339,6 @@ public partial class MainWindow : Window
             ? $"پرونده «{applicant.Name}» با شماره تأیید {confirmationNumber} تکمیل شد؛ پرونده بعدی بررسی می‌شود."
             : $"پرونده «{applicant.Name}» نیازمند بررسی پاسخ NSIA است؛ پرونده بعدی بررسی می‌شود.";
         ScheduleCloudSync();
-        if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && !_store.Applicants.Any(x => x.Status == "در صف"))
-            await ClaimNextCloudApplicantAsync(false);
     }
 
     private string GetReceiptFolderPath(Applicant applicant)
