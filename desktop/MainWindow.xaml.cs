@@ -95,6 +95,8 @@ public partial class MainWindow : Window
     private Guid? _activeAutomationApplicantId;
     private Guid? _preparedApplicantId;
     private bool _resultHandled;
+    private string? _activeDecryptedDocumentPath;
+    private static readonly byte[] DocumentEntropy = Encoding.UTF8.GetBytes("PROGE:attachment:v1");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -105,6 +107,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closing += (_, _) => CleanupDecryptedDocument();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
         UpdateDocumentOptions();
@@ -759,6 +762,19 @@ public partial class MainWindow : Window
     private async Task AttachApplicantDocumentAsync(string filePath)
     {
         if (!File.Exists(filePath)) throw new FileNotFoundException("مدرک متقاضی پیدا نشد.", filePath);
+        var uploadPath = filePath;
+        if (filePath.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase))
+        {
+            var encrypted = await File.ReadAllBytesAsync(filePath);
+            var plain = ProtectedData.Unprotect(encrypted, DocumentEntropy, DataProtectionScope.CurrentUser);
+            var originalName = Path.GetFileNameWithoutExtension(filePath);
+            var extension = Path.GetExtension(originalName);
+            var tempFolder = Path.Combine(Path.GetTempPath(), "PROGE", Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(tempFolder);
+            uploadPath = Path.Combine(tempFolder, Guid.NewGuid().ToString("N") + extension);
+            await File.WriteAllBytesAsync(uploadPath, plain);
+            _activeDecryptedDocumentPath = uploadPath;
+        }
         var document = await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync("DOM.getDocument", "{}");
         using var rootDoc = JsonDocument.Parse(document);
         var rootNode = rootDoc.RootElement.GetProperty("root").GetProperty("nodeId").GetInt32();
@@ -768,7 +784,15 @@ public partial class MainWindow : Window
         var nodeId = queryDoc.RootElement.GetProperty("nodeId").GetInt32();
         if (nodeId <= 0) throw new InvalidDataException("فیلد بارگذاری مدرک در فرم پیدا نشد.");
         await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync(
-            "DOM.setFileInputFiles", JsonSerializer.Serialize(new { nodeId, files = new[] { filePath } }));
+            "DOM.setFileInputFiles", JsonSerializer.Serialize(new { nodeId, files = new[] { uploadPath } }));
+    }
+
+    private void CleanupDecryptedDocument()
+    {
+        var path = _activeDecryptedDocumentPath;
+        _activeDecryptedDocumentPath = null;
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     private async Task InspectAutomationPageAsync(Guid id)
@@ -787,6 +811,7 @@ public partial class MainWindow : Window
         if (ContainsCapacityMessage(text))
         {
             _resultHandled = true;
+            CleanupDecryptedDocument();
             applicant.Status = "در صف";
             applicant.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
             AppendApplicantNote(applicant, $"سامانه در {DateTime.Now:yyyy/MM/dd HH:mm} اعلام کرد ظرفیت تکمیل است؛ تلاش مجدد در {applicant.NextAttemptAt:yyyy/MM/dd HH:mm}.");
@@ -828,6 +853,7 @@ public partial class MainWindow : Window
     {
         if (_resultHandled) return;
         _resultHandled = true;
+        CleanupDecryptedDocument();
         applicant.Status = "نوبت ثبت شد";
         applicant.NextAttemptAt = null;
         applicant.UpdatedAt = DateTimeOffset.UtcNow;
@@ -881,6 +907,7 @@ public partial class MainWindow : Window
         if (applicant is null) { _activeAutomationApplicantId = null; return; }
         if (MessageBox.Show($"پرونده «{applicant.Name}» با یادداشت مشکل ثبت و از چرخه فعلی خارج شود؟", "ثبت مشکل پرونده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         _resultHandled = true;
+        CleanupDecryptedDocument();
         MarkApplicantForReview(applicant, "اپراتور مشکل اساسی/مدرک را گزارش کرد؛ پرونده از چرخه خودکار خارج شد.");
         _activeAutomationApplicantId = null;
         _preparedApplicantId = null;
@@ -1092,9 +1119,10 @@ public partial class MainWindow : Window
             extension = contentType switch { "application/pdf" => ".pdf", "image/jpeg" => ".jpg", "image/png" => ".png", _ => ".bin" };
         var folder = Path.Combine(_directory, "attachments");
         Directory.CreateDirectory(folder);
-        var target = Path.Combine(folder, applicantId.ToString("N") + "_cloud" + extension);
-        await using var stream = File.Create(target);
-        await response.Content.CopyToAsync(stream);
+        var target = Path.Combine(folder, applicantId.ToString("N") + "_cloud" + extension + ".dpapi");
+        var plainBytes = await response.Content.ReadAsByteArrayAsync();
+        var protectedBytes = ProtectedData.Protect(plainBytes, DocumentEntropy, DataProtectionScope.CurrentUser);
+        await File.WriteAllBytesAsync(target, protectedBytes);
         return target;
     }
 
@@ -1208,7 +1236,7 @@ public partial class MainWindow : Window
     {
         var dialog=new Microsoft.Win32.OpenFileDialog{Title="انتخاب تصویر یا PDF تذکره/مدرک",Filter="مدارک (*.pdf;*.jpg;*.jpeg;*.png)|*.pdf;*.jpg;*.jpeg;*.png|همه فایل‌ها (*.*)|*.*"};
         if(dialog.ShowDialog()!=true)return;
-        try{var folder=Path.Combine(_directory,"attachments");Directory.CreateDirectory(folder);var id=_editingId?.ToString()??Guid.NewGuid().ToString("N");var target=Path.Combine(folder,id+"_"+Path.GetFileName(dialog.FileName));File.Copy(dialog.FileName,target,true);_selectedDocumentPath=target;DocumentPathText.Text=Path.GetFileName(target);FormMessage.Text="فایل مدرک در فضای محلی برنامه کپی شد.";}
+        try{var folder=Path.Combine(_directory,"attachments");Directory.CreateDirectory(folder);var id=_editingId?.ToString()??Guid.NewGuid().ToString("N");var target=Path.Combine(folder,id+"_"+Path.GetFileName(dialog.FileName)+".dpapi");var encrypted=ProtectedData.Protect(File.ReadAllBytes(dialog.FileName),DocumentEntropy,DataProtectionScope.CurrentUser);File.WriteAllBytes(target,encrypted);_selectedDocumentPath=target;DocumentPathText.Text=Path.GetFileName(target);FormMessage.Text="فایل مدرک در فضای محلی برنامه کپی شد.";}
         catch(Exception ex){MessageBox.Show("کپی فایل انجام نشد: "+ex.Message,"مدرک",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private Dictionary<string,object> GetBrowserDetails()
