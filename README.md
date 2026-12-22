@@ -1,10 +1,13 @@
-# PROGE — IVSF Auto
+# PROGE — IVSF Workspace
 
-نسخه جدید برنامه ویندوزی در مسیر `desktop/` از صفر ساخته شده است؛ ZIP خراب قبلی در Build استفاده نمی‌شود.
+نسخه ویندوزی در مسیر `desktop/` با WPF و .NET 10 ساخته می‌شود. فایل ZIP قدیمی در فرایند Build استفاده نمی‌شود.
 
-## برنامه ویندوزی
+## اجرای سریع در Windows 10/11 x64
 
-پیش‌نیاز: Windows 10/11 x64 و .NET 10 SDK.
+1. مخزن را از GitHub دریافت کنید.
+2. .NET 10 SDK را نصب کنید.
+3. PowerShell را در پوشه اصلی پروژه باز کنید.
+4. فرمان‌های زیر را اجرا کنید:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
@@ -12,40 +15,53 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\run.ps1
 ```
 
-دستورهای دستی:
+یا با یک فرمان:
+
+```powershell
+.\build.ps1 -Run
+```
+
+### فرمان‌های دستی
 
 ```powershell
 dotnet restore .\desktop\PROGE.Desktop.csproj
-dotnet build .\desktop\PROGE.Desktop.csproj -c Release
-dotnet run --project .\desktop\PROGE.Desktop.csproj
+dotnet build .\desktop\PROGE.Desktop.csproj -c Release --no-restore
+dotnet publish .\desktop\PROGE.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\artifacts\PROGE
+.\artifacts\PROGE\PROGE.exe
 ```
 
-خروجی مستقل: `artifacts\PROGE\PROGE.exe`.
+خروجی مستقل: `artifacts\PROGE\PROGE.exe` (برای اجرای خروجی Publish روی ویندوز مقصد نیازی به نصب Runtime دات‌نت نیست).
 
-## پنل وب مستقرشده
+## قابلیت‌های نسخه فعلی ویندوز
 
-آدرس Worker: https://proge-web.proge-portal.workers.dev/
+- ثبت مستقیم متقاضی برای مشهد و زاهدان
+- یادداشت مستقل هر پرونده
+- جست‌وجو در نام، شماره تماس و یادداشت
+- ویرایش و حذف پرونده
+- ورود و خروج CSV با پشتیبانی از CSV ذخیره‌شده از Excel و جلوگیری پایه از ثبت تکراری نام/شماره
+- صف FIFO محلی و انتخاب پرونده بعدی پس از تأیید اپراتور
+- بازکردن Edge، Firefox، Chrome و Opera در پنجره‌های جداگانه و تلاش برای چیدمان چهارناحیه‌ای روی نمایشگر اصلی
+- ارسال heartbeat به Worker پس از واردکردن AGENT_TOKEN
+- ذخیره اتمیک فایل داده و نگهداری نسخه خراب برای بازیابی
 
-پنل پنج بخش دارد: داشبورد، متقاضیان، صف، پایش و تنظیمات. اطلاعات روی Cloudflare D1 نگهداری می‌شود. در صفحه متقاضیان می‌توان CSV سازگار با Excel را وارد و CSV خروجی گرفت.
+## پنل وب
 
-## Cloudflare
-- Worker: `proge-web`
-- D1: `proge-applicants`
-- D1 binding: `DB`
-- Worker secrets: `APP_PASSWORD` و `AGENT_TOKEN`
-- Schema: `web/schema.sql`
-- مهاجرت دیتابیس قدیمی: `web/migrations/0002_agent_and_settings.sql`
+- Worker: https://proge-web.proge-portal.workers.dev/
+- کد رابط: `web/index.html`
+- API: `web/worker.js`
+- ساختار D1: `web/schema.sql`
+- راهنمای استقرار: `web/DEPLOY.md`
 
-مقادیر secret را داخل مخزن قرار ندهید. برای ورود پنل، رمز `APP_PASSWORD` لازم است. برای اتصال Agent ویندوزی، توکن `AGENT_TOKEN` لازم است.
+ورود پنل با Secret به نام `APP_PASSWORD` و ارتباط Agent با Secret به نام `AGENT_TOKEN` انجام می‌شود. این مقادیر را در مخزن یا فایل عمومی قرار ندهید.
 
-## وضعیت عملکرد (شفاف)
-- برنامه ویندوزی فعلی: مدیریت محلی متقاضی، یادداشت، صف FIFO با انتخاب خودکار پرونده بعدی، تنظیمات، بازکردن مرورگرها و ارسال heartbeat به Worker پس از واردکردن AGENT_TOKEN.
-- پنل وب: CRUD متقاضی، صف مبتنی بر وضعیت، CSV import/export، تنظیمات و مشاهده آخرین heartbeat.
-- Worker و D1 روی Cloudflare مستقرند و ستون `updated_at` دیتابیس با API هماهنگ شده است.
-- heartbeat Agent ویندوزی به Worker وصل شده است؛ URL ذخیره می‌شود اما AGENT_TOKEN برای امنیت فقط در حافظه همان اجرای برنامه می‌ماند و پس از راه‌اندازی مجدد باید دوباره وارد شود. دریافت و اجرای خودکار صف ابری هنوز پیاده نشده است.
-- ورود مستقیم فایل XLSX در این نسخه پیاده نشده؛ فایل CSV خروجی Excel پشتیبانی می‌شود.
-- زمان‌بندی مشهد، اجرای فوری زاهدان، مختصات مستقل چهار پنجره و پرکردن فرم واقعی IVSF هنوز نیازمند Agent و تست تعاملی با سامانه مقصد است.
-- کپچا و پیامک دستی می‌مانند. برنامه نباید محدودیت‌های سامانه مقصد را دور بزند.
+## Build خودکار
 
-## CI
-GitHub Actions با هر push روی main، پروژه WPF را Restore/Build/Publish می‌کند و Artifact ویندوز x64 می‌سازد. گردش‌کار همچنین نحو Worker را بررسی می‌کند.
+GitHub Actions با Push یا Pull Request روی `main` پروژه را Restore، Build و Publish می‌کند و Artifact ویندوز x64 می‌سازد. نتیجه و فایل خروجی در بخش Actions مخزن در دسترس است.
+
+## وضعیت شفاف قابلیت‌ها
+
+این نسخه ابزار مدیریت پرونده و صف محلی است؛ هنوز موتور پردازش کامل و یکپارچه ابری نیست. Heartbeat برقرار است، اما دریافت و Claim اتمیک صف ابری، همگام‌سازی دوطرفه، زمان‌بندی واقعی مشهد/زاهدان و اجرای خودکار فرم مقصد پیاده‌سازی نشده‌اند. ورود XLSX مستقیم نیز پشتیبانی نمی‌شود؛ فایل CSV خروجی Excel پشتیبانی می‌شود. ثبت نهایی در سامانه مقصد، کپچا و پیامک نباید بدون مجوز یا دور زدن کنترل‌های سامانه انجام شود.
+
+## حریم خصوصی و نگهداری
+
+اطلاعات محلی در `%LOCALAPPDATA%\PROGE\data.json` ذخیره می‌شود. این فایل را در اختیار دیگران قرار ندهید و از آن نسخه پشتیبان امن تهیه کنید. توکن Agent فقط در حافظه همان اجرای برنامه باقی می‌ماند.
