@@ -39,6 +39,7 @@ assert(!desktop.includes('"desktop-main"'), "A fixed shared Agent ID must not re
 assert(desktop.includes("ActiveCloudClaimId") && desktop.includes("RecoverActiveCloudClaimAsync"), "Cloud claim recovery must persist across restarts.");
 assert(desktop.includes("CloudDocumentUploadPending") && desktop.includes("UploadCloudDocumentAsync"), "Local attachments must be queued for private cloud upload.");
 assert(desktop.includes("CloudQueueEnabled") && desktop.includes("QueueToCloud_Click"), "Local-only applicants must be explicitly published before cloud claim.");
+assert(desktop.includes("if (local.CloudQueueEnabled) local.Status = LocalStatus(remote.Status)"), "Cloud-only status must not overwrite local-only queue state.");
 assert(desktop.includes("ClaimNextCloudApplicantAsync(false, cloudCandidate.City)"), "Automatic claim must respect the city currently eligible for scheduling.");
 assert(xaml.includes('Click="QueueToCloud_Click"'), "Cloud queue opt-in button missing.");
 assert(desktop.includes("DownloadCloudDocumentAsync(claimedId)"), "Claimed cloud document must be downloaded directly before entering the local queue.");
