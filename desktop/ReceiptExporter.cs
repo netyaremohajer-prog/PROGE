@@ -69,7 +69,7 @@ public static class ReceiptExporter
             File.WriteAllText(Path.Combine(staging, "applicant.json"),
                 JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true }),
                 Utf8Bom);
-            File.WriteAllText(Path.Combine(staging, "letterhead.svg"), BuildLetterheadSvg(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(staging, "letterhead.svg"), BuildLetterheadSvg(applicant, Get), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(staging, "receipt.html"),
                 BuildHtml(applicant, Get, documentCopy, generatedAt), Utf8Bom);
             SaveJpeg(applicant, Get, Path.Combine(staging, "receipt.jpg"), generatedAt);
@@ -132,6 +132,11 @@ public static class ReceiptExporter
             $"<div class=\"item\"><span class=\"label\">{E(x.Label)}</span><span class=\"value\">{E(string.IsNullOrWhiteSpace(x.Value) ? "—" : x.Value)}</span></div>"));
         var doc = string.IsNullOrWhiteSpace(documentCopy) ? "پیوست نشده" : documentCopy;
         var tracking = a.Id.ToString("N")[..12].ToUpperInvariant();
+        var confirmation = get("nsia_confirmation_number");
+        var confirmed = a.Status == "نوبت ثبت شد" && !string.IsNullOrWhiteSpace(confirmation);
+        var followup = confirmed ? "شماره پیگیری NSIA: " + confirmation : "شناسه پرونده PROGE: " + tracking;
+        var secondLine = confirmed ? "به نام متقاضی: " + a.Name + " | نوبت ثبت شد" : "به نام متقاضی: " + a.Name + " | تأیید رسمی هنوز ثبت نشده";
+        var approvalLabel = confirmed ? "تأیید شده" : "تأیید نشده";
         return $@"<!doctype html>
 <html lang=""fa"" dir=""rtl""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width,initial-scale=1"">
 <title>برگه رسید پرونده - {E(a.Name)}</title>
@@ -152,9 +157,9 @@ public static class ReceiptExporter
 .footer{{position:absolute;right:0;left:0;bottom:0;height:18mm;background:#2100ef;color:white;display:flex;align-items:center;justify-content:center;font-size:23pt;font-weight:bold;white-space:nowrap}}
 @media screen{{body{{background:#eceff4;padding:16px}}.sheet{{box-shadow:0 4px 24px #0002}}}}
 </style></head><body><main class=""sheet"">
-<header class=""header""><div class=""logo"">قابل پیگیری<br>از سامانه<br><b>تأیید نشده</b></div>
+<header class=""header""><div class=""logo"">قابل پیگیری<br>از سامانه<br><b>{E(approvalLabel)}</b></div>
 <div class=""title"">برگه تأیید نوبت</div>
-<div class=""meta"">شناسه پرونده PROGE: {E(tracking)}<br>به نام متقاضی: {E(a.Name)}</div></header>
+<div class=""meta"">{E(followup)}<br>{E(secondLine)}</div></header>
 <section class=""body""><div class=""notice"">رسید بایگانی داخلی PROGE است؛ تا زمانی که شماره و پاسخ تأیید واقعی سامانه ثبت نشده، این برگه تأییدیه رسمی NSIA محسوب نمی‌شود.</div>
 <div class=""grid"">{body}</div></section>
 <div class=""stamp"">دفتر خدمات اینترنتی<br>نسخه بایگانی<br>PROGE</div>
@@ -171,23 +176,25 @@ public static class ReceiptExporter
             var blue = new SolidColorBrush(Color.FromRgb(33, 0, 239));
             var purple = new SolidColorBrush(Color.FromRgb(85, 20, 200));
             dc.DrawEllipse(Brushes.Black, null, new Point(105, 95), 82, 82);
-            DrawText(dc, "قابل پیگیری\nاز سامانه\nتأیید نشده", 21, Brushes.White, new Point(35, 48), 140, TextAlignment.Center);
-            DrawText(dc, "برگه تأیید نوبت", 48, Brushes.Black, new Point(730, 35), 590, TextAlignment.Center);
             var tracking = a.Id.ToString("N")[..12].ToUpperInvariant();
-            DrawText(dc, $"شناسه پرونده PROGE: {tracking}\nبه نام متقاضی: {a.Name}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
+            var confirmation = get("nsia_confirmation_number");
+            var confirmed = a.Status == "نوبت ثبت شد" && !string.IsNullOrWhiteSpace(confirmation);
+            DrawText(dc, $"قابل پیگیری\nاز سامانه\n{(confirmed ? "تأیید شده" : "تأیید نشده")}", 21, Brushes.White, new Point(35, 48), 140, TextAlignment.Center);
+            DrawText(dc, "برگه تأیید نوبت", 48, Brushes.Black, new Point(730, 35), 590, TextAlignment.Center);
+            DrawText(dc, $"{(confirmed ? "شماره پیگیری NSIA: " + confirmation : "شناسه پرونده PROGE: " + tracking)}\nبه نام متقاضی: {a.Name}{(confirmed ? " | نوبت ثبت شد" : " | تأیید رسمی ثبت نشده")}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(235, 235, 235)), 2), new Point(70, 260), new Point(1978, 260));
             DrawText(dc, "رسید بایگانی داخلی PROGE است؛ تأییدیه رسمی سامانه NSIA نیست مگر شماره تأیید واقعی ثبت شده باشد.", 22,
                 new SolidColorBrush(Color.FromRgb(110, 75, 0)), new Point(90, 280), 1860, TextAlignment.Right);
 
             var rows = Rows(a, get);
             var colWidth = 900d;
-            var rowHeight = 65d;
+            var rowHeight = 57d;
             for (var i = 0; i < rows.Length; i++)
             {
                 var column = i % 2;
                 var row = i / 2;
                 var x = column == 0 ? 1050d : 90d;
-                var y = 365 + row * rowHeight;
+                var y = 340 + row * rowHeight;
                 dc.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(225, 228, 235)), 1),
                     new Rect(x, y, colWidth, 56));
                 DrawText(dc, rows[i].Label, 19, Brushes.DarkSlateGray, new Point(x + 650, y + 8), 220, TextAlignment.Right);
@@ -222,14 +229,25 @@ public static class ReceiptExporter
         dc.DrawText(formatted, origin);
     }
 
-    private static string BuildLetterheadSvg() => @"<svg xmlns=""http://www.w3.org/2000/svg"" width=""2048"" height=""1443"" viewBox=""0 0 2048 1443"">
+    private static string BuildLetterheadSvg(Applicant applicant, Func<string, string> get)
+    {
+        var tracking = applicant.Id.ToString("N")[..12].ToUpperInvariant();
+        var confirmation = get("nsia_confirmation_number");
+        var confirmed = applicant.Status == "نوبت ثبت شد" && !string.IsNullOrWhiteSpace(confirmation);
+        var firstLine = confirmed ? "شماره پیگیری NSIA: " + WebUtility.HtmlEncode(confirmation) : "شناسه پرونده PROGE: " + tracking;
+        var secondLine = confirmed ? "به نام متقاضی: " + WebUtility.HtmlEncode(applicant.Name) + " | نوبت ثبت شد" : "به نام متقاضی: " + WebUtility.HtmlEncode(applicant.Name) + " | تأیید رسمی ثبت نشده";
+        var approval = confirmed ? "تأیید شده" : "تأیید نشده";
+        return $@"<svg xmlns=""http://www.w3.org/2000/svg"" width=""2048"" height=""1443"" viewBox=""0 0 2048 1443"">
 <rect width=""2048"" height=""1443"" fill=""white""/>
 <circle cx=""105"" cy=""95"" r=""82"" fill=""#050505""/>
-<g fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""21"" text-anchor=""middle""><text x=""105"" y=""78"">قابل پیگیری</text><text x=""105"" y=""108"">از سامانه</text><text x=""105"" y=""138"" fill=""#18a34a"">تأیید نشده</text></g>
+<g fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""21"" text-anchor=""middle""><text x=""105"" y=""78"">قابل پیگیری</text><text x=""105"" y=""108"">از سامانه</text><text x=""105"" y=""138"" fill=""#18a34a"">{approval}</text></g>
 <text x=""1024"" y=""82"" font-family=""Tahoma,sans-serif"" font-size=""48"" text-anchor=""middle"" font-weight=""bold"">برگه تأیید نوبت</text>
-<text x=""1980"" y=""60"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">شناسه پرونده PROGE: ....................</text>
-<text x=""1980"" y=""112"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">به اسم خانم/آقای: ........................ نوبت دریافت شد</text>
+<text x=""1980"" y=""60"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">{System.Security.SecurityElement.Escape(firstLine)}</text>
+<text x=""1980"" y=""112"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">{System.Security.SecurityElement.Escape(secondLine)}</text>
+<rect x=""45"" y=""1225"" width=""245"" height=""145"" fill=""white"" stroke=""#2613a5"" stroke-width=""5""/>
+<g fill=""#2613a5"" font-family=""Tahoma,sans-serif"" font-size=""22"" text-anchor=""middle""><text x=""168"" y=""1265"">دفتر خدمات اینترنتی</text><text x=""168"" y=""1300"">نسخه بایگانی</text><text x=""168"" y=""1335"">PROGE</text></g>
 <rect x=""0"" y=""1340"" width=""2048"" height=""103"" fill=""#2100ef""/>
 <text x=""1980"" y=""1405"" fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""43"" text-anchor=""end"">دفتر خدماتی نوبت‌گیری تثبیت هویت ویژه</text>
 </svg>";
+    }
 }
