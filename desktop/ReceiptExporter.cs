@@ -218,7 +218,7 @@ public static class ReceiptExporter
 <text x=""1024"" y=""82"" font-family=""Tahoma,sans-serif"" font-size=""48"" text-anchor=""middle"" font-weight=""bold"">برگه تأیید نوبت</text>
 <text x=""1980"" y=""60"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">به شماره پیگیری: ....................</text>
 <text x=""1980"" y=""112"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">به اسم خانم/آقای: ........................ نوبت دریافت شد</text>
-<rect x=""0"" y=""1340"" width=""2048"" height=""103"" fill=""#2100ef"/>
+<rect x=""0"" y=""1340"" width=""2048"" height=""103"" fill=""#2100ef""/>
 <text x=""1980"" y=""1405"" fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""43"" text-anchor=""end"">دفتر خدماتی نوبت‌گیری تثبیت هویت ویژه</text>
 </svg>";
 }
