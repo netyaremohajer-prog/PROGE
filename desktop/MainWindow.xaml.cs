@@ -20,15 +20,33 @@ public sealed class Applicant
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string Phone { get; set; } = "";
+    public string NationalId { get; set; } = "";
     public string City { get; set; } = "مشهد";
     public string Note { get; set; } = "";
     public string Status { get; set; } = "جدید";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
 }
+
+public sealed class CloudApplicant
+{
+    public string Id { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string City { get; set; } = "مشهد";
+    public string NationalId { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public string Status { get; set; } = "جدید";
+    public string CreatedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = "";
+}
+
+public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
 
 public sealed class Store
 {
     public List<Applicant> Applicants { get; set; } = [];
+    public List<string> DeletedApplicantIds { get; set; } = [];
     public string Schedule { get; set; } = "08:00";
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
@@ -42,6 +60,8 @@ public partial class MainWindow : Window
     private Store _store = new();
     private string _agentToken = "";
     private Guid? _editingId;
+    private bool _syncing;
+    private string? _activeCloudClaimId;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -59,7 +79,7 @@ public partial class MainWindow : Window
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
-        _agentTimer.Tick += async (_, _) => await SendHeartbeatAsync();
+        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
     }
 
@@ -71,10 +91,12 @@ public partial class MainWindow : Window
             var loaded = JsonSerializer.Deserialize<Store>(File.ReadAllText(_file));
             if (loaded is not null) _store = loaded;
             _store.Applicants ??= [];
+            _store.DeletedApplicantIds ??= [];
             foreach (var item in _store.Applicants)
             {
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                 if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
+                if (item.UpdatedAt == default) item.UpdatedAt = item.CreatedAt;
             }
         }
         catch (Exception ex)
@@ -111,11 +133,11 @@ public partial class MainWindow : Window
             _visibleApplicants.Add(item);
 
         _visibleQueue.Clear();
-        foreach (var item in all.Where(x => x.Status == "در صف")) _visibleQueue.Add(item);
+        foreach (var item in all.Where(x => x.Status is "در صف" or "در حال پردازش")) _visibleQueue.Add(item);
         if (_visibleQueue.Count > 0 && QueueGrid.SelectedItem is null) QueueGrid.SelectedIndex = 0;
 
         TotalCount.Text = all.Count.ToString("N0");
-        QueueCount.Text = all.Count(x => x.Status == "در صف").ToString("N0");
+        QueueCount.Text = all.Count(x => x.Status is "در صف" or "در حال پردازش").ToString("N0");
         DoneCount.Text = all.Count(x => x.Status == "نوبت ثبت شد").ToString("N0");
         ErrorCount.Text = all.Count(x => x.Status == "خطا").ToString("N0");
         ApplicantsGrid.Items.Refresh();
@@ -170,8 +192,10 @@ public partial class MainWindow : Window
             if (existing is null) { ClearEditor(); return; }
             existing.Name = name;
             existing.Phone = PhoneInput.Text.Trim();
+            existing.NationalId = NationalIdInput.Text.Trim();
             existing.City = SelectedCity();
             existing.Note = NoteInput.Text.Trim();
+            existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
         else
@@ -180,9 +204,11 @@ public partial class MainWindow : Window
             {
                 Name = name,
                 Phone = PhoneInput.Text.Trim(),
+                NationalId = NationalIdInput.Text.Trim(),
                 City = SelectedCity(),
                 Note = NoteInput.Text.Trim(),
-                CreatedAt = DateTimeOffset.Now
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
             });
             FormMessage.Text = "متقاضی با موفقیت ثبت شد.";
         }
@@ -190,6 +216,7 @@ public partial class MainWindow : Window
         SaveStore();
         ClearEditor(keepMessage: true);
         Refresh();
+        ScheduleCloudSync();
     }
 
     private string SelectedCity() => (CityInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "مشهد";
@@ -202,6 +229,7 @@ public partial class MainWindow : Window
         _editingId = a.Id;
         NameInput.Text = a.Name;
         PhoneInput.Text = a.Phone;
+        NationalIdInput.Text = a.NationalId;
         NoteInput.Text = a.Note;
         CityInput.SelectedIndex = a.City == "زاهدان" ? 1 : 0;
         SaveApplicantButton.Content = "ذخیره تغییرات";
@@ -213,10 +241,12 @@ public partial class MainWindow : Window
     {
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا یک پرونده را انتخاب کنید."); return; }
         if (MessageBox.Show($"پرونده «{a.Name}» حذف شود؟", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _store.DeletedApplicantIds.Add(a.Id.ToString());
         _store.Applicants.Remove(a);
         SaveStore();
         ClearEditor();
         Refresh();
+        ScheduleCloudSync();
     }
 
     private void ClearEditor(bool keepMessage = false)
@@ -224,6 +254,7 @@ public partial class MainWindow : Window
         _editingId = null;
         NameInput.Clear();
         PhoneInput.Clear();
+        NationalIdInput.Clear();
         NoteInput.Clear();
         CityInput.SelectedIndex = 0;
         SaveApplicantButton.Content = "ثبت متقاضی";
@@ -240,29 +271,118 @@ public partial class MainWindow : Window
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا متقاضی را انتخاب کنید."); return; }
         if (a.Status == "در صف") { MessageBox.Show("این پرونده از قبل در صف است."); return; }
         a.Status = "در صف";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         QueueGrid.SelectedItem = _visibleQueue.FirstOrDefault(x => x.Id == a.Id) ?? _visibleQueue.FirstOrDefault();
+        ScheduleCloudSync();
     }
 
-    private void Complete_Click(object sender, RoutedEventArgs e)
+    private async void Complete_Click(object sender, RoutedEventArgs e)
     {
         if (QueueGrid.SelectedItem is not Applicant a) { MessageBox.Show("پرونده‌ای از صف انتخاب کنید."); return; }
         if (MessageBox.Show($"آیا نتیجه موفق پرونده «{a.Name}» را تأیید می‌کنید؟", "تأیید اپراتور", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (_activeCloudClaimId == a.Id.ToString() && !await SetCloudClaimStatusAsync(a.Id, "موفق")) return;
         a.Status = "نوبت ثبت شد";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
-        QueueStatus.Text = _visibleQueue.Count == 0 ? "صف خالی است." : $"پرونده بعدی: {_visibleQueue[0].Name}";
+        QueueStatus.Text = _visibleQueue.Count == 0 ? "صف محلی خالی است؛ دریافت پرونده ابری بعدی..." : $"پرونده بعدی: {_visibleQueue[0].Name}";
+        if (_store.AutoQueue) await ClaimNextCloudApplicantAsync(false);
+        ScheduleCloudSync();
     }
 
-    private void RemoveQueue_Click(object sender, RoutedEventArgs e)
+    private async void RemoveQueue_Click(object sender, RoutedEventArgs e)
     {
         if (QueueGrid.SelectedItem is not Applicant a) return;
+        if (_activeCloudClaimId == a.Id.ToString() && !await SetCloudClaimStatusAsync(a.Id, "متوقف")) return;
         a.Status = "متوقف";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
+        ScheduleCloudSync();
+    }
+
+    private async void ClaimNextCloud_Click(object sender, RoutedEventArgs e) => await ClaimNextCloudApplicantAsync(true);
+
+    private async Task ClaimNextCloudApplicantAsync(bool showMessage)
+    {
+        if (string.IsNullOrWhiteSpace(_agentToken)) { if (showMessage) MessageBox.Show("ابتدا توکن Agent را در تنظیمات وارد و ذخیره کنید."); return; }
+        if (!string.IsNullOrWhiteSpace(_activeCloudClaimId)) { if (showMessage) MessageBox.Show("یک پرونده ابری در حال پردازش است."); return; }
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", leaseSeconds = 180 });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
+            using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
+            var item = doc.RootElement.GetProperty("item");
+            if (item.ValueKind == JsonValueKind.Null)
+            {
+                QueueStatus.Text = "صف ابری خالی است.";
+                if (showMessage) MessageBox.Show("در حال حاضر پرونده آماده‌ای در صف ابری وجود ندارد.");
+                return;
+            }
+            var idText = item.GetProperty("id").GetString() ?? "";
+            if (!Guid.TryParse(idText, out var claimedId)) throw new InvalidDataException("شناسه پرونده ابری معتبر نیست.");
+            _activeCloudClaimId = idText;
+            await SyncCloudAsync(false);
+            var applicant = _store.Applicants.FirstOrDefault(x => x.Id == claimedId);
+            if (applicant is not null)
+            {
+                ShowPage("Queue");
+                QueueGrid.SelectedItem = applicant;
+                QueueGrid.ScrollIntoView(applicant);
+                QueueStatus.Text = $"پرونده «{applicant.Name}» به این Agent واگذار شد؛ پس از انجام مجاز کار، نتیجه را تأیید کنید.";
+            }
+            if (showMessage) MessageBox.Show("پرونده بعدی از صف ابری دریافت شد.");
+        }
+        catch (Exception ex)
+        {
+            _activeCloudClaimId = null;
+            QueueStatus.Text = "خطا در دریافت پرونده ابری.";
+            if (showMessage) MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task<bool> SetCloudClaimStatusAsync(Guid id, string status)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, _store.WorkerUrl + "/api/agent/applicants/" + id);
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", status });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException($"ثبت نتیجه در صف ابری ناموفق بود: {(int)response.StatusCode}");
+            _activeCloudClaimId = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    private async Task RenewActiveLeaseAsync()
+    {
+        if (!Guid.TryParse(_activeCloudClaimId, out var id) || string.IsNullOrWhiteSpace(_agentToken)) return;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/renew");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", applicantId = id.ToString(), leaseSeconds = 180 });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                _activeCloudClaimId = null;
+                QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ برای جلوگیری از پردازش هم‌زمان، ادامه متوقف شد.";
+            }
+        }
+        catch { StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود"; }
     }
 
     private void Browser_Click(object sender, RoutedEventArgs e)
@@ -343,7 +463,70 @@ public partial class MainWindow : Window
         _agentToken = AgentTokenInput.Password.Trim();
         SaveStore();
         await SendHeartbeatAsync();
+        await SyncCloudAsync(true);
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
+
+    private async void SyncNow_Click(object sender, RoutedEventArgs e) => await SyncCloudAsync(true);
+
+    private async Task SyncCloudAsync(bool showResult)
+    {
+        if (_syncing || string.IsNullOrWhiteSpace(_agentToken) || string.IsNullOrWhiteSpace(_store.WorkerUrl)) return;
+        _syncing = true;
+        try
+        {
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "نوبت ثبت شد" => "موفق", _ => s };
+            string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
+            var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
+            {
+                Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
+                Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
+            }).ToList();
+            using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
+            push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            push.Content = JsonContent.Create(new { items = payload, deletedIds = _store.DeletedApplicantIds.ToArray() });
+            using var pushed = await Http.SendAsync(push);
+            if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
+            _store.DeletedApplicantIds.Clear();
+
+            using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync");
+            pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            using var pulled = await Http.SendAsync(pull);
+            if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
+            var cloud = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
+            var changed = false;
+            var deleted = cloud.DeletedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (deleted.Count > 0) { var removed = _store.Applicants.RemoveAll(x => deleted.Contains(x.Id.ToString())); changed |= removed > 0; }
+            foreach (var remote in cloud.Items)
+            {
+                if (!Guid.TryParse(remote.Id, out var id)) continue;
+                var local = _store.Applicants.FirstOrDefault(x => x.Id == id);
+                var remoteUpdated = DateTimeOffset.TryParse(remote.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedUpdated) ? parsedUpdated : DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreatedForUpdate) ? parsedCreatedForUpdate : DateTimeOffset.UtcNow;
+                if (local is not null && local.UpdatedAt >= remoteUpdated) continue;
+                if (local is null)
+                {
+                    local = new Applicant { Id = id, CreatedAt = DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreated) ? parsedCreated : DateTimeOffset.UtcNow };
+                    _store.Applicants.Add(local);
+                }
+                local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
+                local.Note = remote.Notes; local.Status = LocalStatus(remote.Status);
+                local.UpdatedAt = remoteUpdated;
+                changed = true;
+            }
+            if (changed) { SaveStore(); Refresh(); }
+            StatusText.Text = $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
+            if (showResult) MessageBox.Show($"همگام‌سازی دوطرفه انجام شد. تعداد پرونده‌های دریافتی: {cloud.Items.Count}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "● خطای همگام‌سازی ابری";
+            if (showResult) MessageBox.Show($"همگام‌سازی انجام نشد: {ex.Message}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _syncing = false; }
     }
 
     private async Task SendHeartbeatAsync()
@@ -406,6 +589,7 @@ public partial class MainWindow : Window
             var nameCol = Find("نام", "نام و نام خانوادگی", "name", "fullname", "fullname");
             if (nameCol < 0) throw new InvalidDataException("ستون نام یا fullName پیدا نشد.");
             var phoneCol = Find("تلفن", "شماره تماس", "phone");
+            var nationalIdCol = Find("کد ملی", "شناسه", "nationalid", "national_id");
             var cityCol = Find("شهر", "city");
             var noteCol = Find("یادداشت", "یادداشت پرونده", "notes", "note");
             var added = 0;
@@ -421,13 +605,16 @@ public partial class MainWindow : Window
                 {
                     Name = name,
                     Phone = phone,
+                    NationalId = Value(nationalIdCol),
                     City = city == "زاهدان" ? "زاهدان" : "مشهد",
                     Note = Value(noteCol),
-                    CreatedAt = DateTimeOffset.Now.AddTicks(added++)
+                    CreatedAt = DateTimeOffset.UtcNow.AddTicks(added++),
+                    UpdatedAt = DateTimeOffset.UtcNow
                 });
             }
             SaveStore();
             Refresh();
+            ScheduleCloudSync();
             FormMessage.Text = $"ورود فایل انجام شد؛ {added} پرونده جدید اضافه شد.";
         }
         catch (Exception ex) { MessageBox.Show($"ورود فایل ناموفق بود: {ex.Message}", "ورود CSV", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -527,9 +714,9 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "PROGE-applicants.csv", Filter = "CSV UTF-8 (*.csv)|*.csv" };
         if (dialog.ShowDialog() != true) return;
         static string Escape(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
+        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "کد ملی", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
         lines.AddRange(_store.Applicants.OrderBy(x => x.CreatedAt).Select(a =>
-            string.Join(",", new[] { a.Name, a.Phone, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
+            string.Join(",", new[] { a.Name, a.Phone, a.NationalId, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
         File.WriteAllText(dialog.FileName, "\uFEFF" + string.Join("\r\n", lines), new UTF8Encoding(true));
         FormMessage.Text = "خروجی CSV ذخیره شد.";
     }
