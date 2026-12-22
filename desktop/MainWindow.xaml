@@ -65,6 +65,7 @@
        <WrapPanel>
         <TextBox x:Name="NameInput" Width="190" ToolTip="نام و نام خانوادگی"/>
         <TextBox x:Name="PhoneInput" Width="150" ToolTip="شماره تماس"/>
+        <TextBox x:Name="NationalIdInput" Width="135" ToolTip="کد ملی / شناسه"/>
         <ComboBox x:Name="CityInput" Width="120" SelectedIndex="0"><ComboBoxItem Content="مشهد"/><ComboBoxItem Content="زاهدان"/></ComboBox>
         <TextBox x:Name="NoteInput" Width="270" ToolTip="یادداشت پرونده"/>
         <Button x:Name="SaveApplicantButton" Content="ثبت متقاضی" Click="SaveApplicant_Click" Background="#2563EB" Foreground="White"/>
@@ -153,8 +154,9 @@
        <TextBox x:Name="RetryInput" Text="3" Width="150" HorizontalAlignment="Left"/>
        <CheckBox x:Name="AutoQueueCheck" Content="انتخاب خودکار پرونده بعدی پس از ثبت موفق" IsChecked="True" Margin="8,12"/>
        <Button Content="ذخیره تنظیمات" Click="SaveSettings_Click" HorizontalAlignment="Left" Background="#2563EB" Foreground="White"/>
+       <Button Content="همگام‌سازی دوطرفه همین حالا" Click="SyncNow_Click" HorizontalAlignment="Left" Margin="4,8" Background="#0D9488" Foreground="White"/>
        <TextBlock Text="اطلاعات پرونده‌ها در LocalAppData\PROGE\data.json ذخیره می‌شود. نسخه پشتیبان هنگام تشخیص فایل خراب نگهداری می‌شود." Foreground="#718096" TextWrapping="Wrap" Margin="8,12"/>
-       <TextBlock Text="توجه: تنظیم زمان مشهد و فاصله بررسی در این نسخه ذخیره می‌شوند؛ زمان‌بند خودکار و دریافت/پردازش صف ابری هنوز فعال نیست." Foreground="#9A5A00" TextWrapping="Wrap" Margin="8,4"/>
+       <TextBlock Text="همگام‌سازی ابری هر ۳۰ ثانیه پس از ذخیره توکن انجام می‌شود. پردازش نهایی سامانه مقصد، کپچا و پیامک همچنان نیازمند تأیید مجاز اپراتور است." Foreground="#9A5A00" TextWrapping="Wrap" Margin="8,4"/>
       </StackPanel>
      </Border>
     </Grid>
