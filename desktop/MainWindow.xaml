@@ -214,8 +214,9 @@
        <PasswordBox x:Name="AgentTokenInput" Width="470" HorizontalAlignment="Left" Margin="4,4"/>
        <TextBlock Text="زمان شروع مشهد (ساعت محلی ویندوز)" Foreground="#718096" Margin="0,12,0,0"/>
        <TextBox x:Name="ScheduleInput" Text="08:00" Width="150" HorizontalAlignment="Left"/>
-       <TextBlock Text="زمان شروع زاهدان" Foreground="#718096" Margin="0,8,0,0"/>
+       <TextBlock Text="زمان شروع جایگزین زاهدان (وقتی شروع فوری خاموش است)" Foreground="#718096" Margin="0,8,0,0"/>
        <TextBox x:Name="ScheduleZahedanInput" Text="08:00" Width="150" HorizontalAlignment="Left"/>
+       <CheckBox x:Name="ZahedanImmediateCheck" Content="شروع فوری پرونده‌های زاهدان (بدون انتظار ساعت)" IsChecked="True" Margin="8,6"/>
        <TextBlock Text="فاصله بررسی مجدد (دقیقه)" Foreground="#718096"/>
        <TextBox x:Name="RetryInput" Text="3" Width="150" HorizontalAlignment="Left"/>
        <Expander Header="مختصات و ابعاد مستقل چهار مرورگر" IsExpanded="False" Margin="4,12,4,8">
