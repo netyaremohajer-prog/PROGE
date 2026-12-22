@@ -71,6 +71,7 @@
         <StackPanel Width="120" Margin="4"><TextBlock Text="شهر نوبت" Foreground="#718096" FontSize="12"/><ComboBox x:Name="CityInput" SelectedIndex="0" SelectionChanged="CityInput_SelectionChanged"><ComboBoxItem Content="مشهد"/><ComboBoxItem Content="زاهدان"/></ComboBox></StackPanel>
         <StackPanel Width="270" Margin="4"><TextBlock Text="یادداشت پرونده" Foreground="#718096" FontSize="12"/><TextBox x:Name="NoteInput" ToolTip="یادداشت پرونده"/></StackPanel>
         <Button x:Name="SaveApplicantButton" Content="ثبت متقاضی" Click="SaveApplicant_Click" Background="#2563EB" Foreground="White"/>
+        <Button Content="ارسال پرونده انتخاب‌شده به صف ابری" Click="QueueToCloud_Click" ToolTip="فقط پس از فعال‌بودن R2 و وجود فایل مدرک، پرونده برای Agentهای دیگر قابل Claim می‌شود."/>
         <Button x:Name="CancelEditButton" Content="لغو ویرایش" Click="CancelEdit_Click" Visibility="Collapsed"/>
         <Button Content="ورود CSV / Excel" Click="ImportCsv_Click"/>
         <Button Content="خروجی CSV کامل" Click="ExportCsv_Click"/>
