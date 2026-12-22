@@ -73,6 +73,35 @@
         <Button Content="ورود CSV" Click="ImportCsv_Click"/>
         <Button Content="خروجی CSV" Click="ExportCsv_Click"/>
        </WrapPanel>
+       <Expander Header="فرم کامل مشخصات NSIA (اطلاعات الزامی پرونده)" IsExpanded="True" Margin="4,8,4,4">
+        <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto"><WrapPanel Margin="4">
+          <TextBox x:Name="SurnameInput" Width="175" Margin="4" ToolTip="تخلص"/>
+          <TextBox x:Name="FatherNameInput" Width="175" Margin="4" ToolTip="نام پدر"/>
+          <TextBox x:Name="GrandFatherNameInput" Width="175" Margin="4" ToolTip="نام پدربزرگ"/>
+          <TextBox x:Name="MotherNameInput" Width="175" Margin="4" ToolTip="نام مادر"/>
+          <TextBox x:Name="BirthDateInput" Width="175" Margin="4" ToolTip="تاریخ تولد: YYYY/MM/DD"/>
+          <ComboBox x:Name="GenderInput" Width="175" Margin="4" ToolTip="جنسیت"><ComboBoxItem Content="انتخاب جنسیت"/><ComboBoxItem Content="Male"/><ComboBoxItem Content="Female"/></ComboBox>
+          <ComboBox x:Name="OccupationInput" Width="175" Margin="4" ToolTip="شغل"><ComboBoxItem Content="انتخاب شغل"/><ComboBoxItem Content="self-employed"/><ComboBoxItem Content="skilledworker"/><ComboBoxItem Content="Unemployed"/><ComboBoxItem Content="other"/></ComboBox>
+          <TextBox x:Name="ReligionInput" Width="175" Margin="4" ToolTip="دین"/>
+          <TextBox x:Name="BirthCountryInput" Width="175" Margin="4" ToolTip="کشور محل تولد"/>
+          <TextBox x:Name="BirthProvinceInput" Width="175" Margin="4" ToolTip="ولایت محل تولد"/>
+          <TextBox x:Name="BirthCityInput" Width="175" Margin="4" ToolTip="ولسوالی / شهر محل تولد"/>
+          <TextBox x:Name="ResidenceDurationInput" Width="175" Margin="4" ToolTip="مدت اقامت در خارج"/>
+          <TextBox x:Name="LastReturnDateInput" Width="175" Margin="4" ToolTip="آخرین تاریخ ورود: YYYY-MM-DD"/>
+          <TextBox x:Name="CurrentResidenceInput" Width="175" Margin="4" ToolTip="محل سکونت فعلی"/>
+          <TextBox x:Name="FamilyCountInput" Width="175" Margin="4" ToolTip="تعداد اعضای خانواده"/>
+          <TextBox x:Name="FamilyNamesInput" Width="360" Height="55" Margin="4" AcceptsReturn="True" TextWrapping="Wrap" ToolTip="نام اعضای خانواده"/>
+          <ComboBox x:Name="MaritalStatusInput" Width="175" Margin="4" ToolTip="وضعیت تأهل"><ComboBoxItem Content="انتخاب وضعیت"/><ComboBoxItem Content="Married"/><ComboBoxItem Content="Unmarried"/></ComboBox>
+          <TextBox x:Name="MotherTongueInput" Width="175" Margin="4" ToolTip="زبان مادری"/>
+          <TextBox x:Name="EthnicityInput" Width="175" Margin="4" ToolTip="قوم"/>
+          <TextBox x:Name="EmailInput" Width="175" Margin="4" ToolTip="ایمیل (اختیاری)"/>
+          <TextBox x:Name="PostalAddressInput" Width="250" Margin="4" ToolTip="آدرس پستی"/>
+          <ComboBox x:Name="DocumentKindInput" Width="260" Margin="4" ToolTip="نوع مدرک خارجی"><ComboBoxItem Content="انتخاب نوع مدرک"/><ComboBoxItem Content="خانوار پاسپورت"/><ComboBoxItem Content="امایش کارت"/><ComboBoxItem Content="سرشمېرنې ورقه"/><ComboBoxItem Content="د زېږېدنې سند"/><ComboBoxItem Content="د پوهنتون، مکتب یا مدرسې د شمولیت سند"/><ComboBoxItem Content="داستوګنې پاسپورټ"/><ComboBoxItem Content="نور"/></ComboBox>
+          <TextBox x:Name="ForeignDocumentNumberInput" Width="210" Margin="4" ToolTip="شماره سند خارجی"/>
+          <Button Content="انتخاب فایل تذکره / مدرک" Click="SelectDocument_Click" Margin="4"/>
+          <TextBlock x:Name="DocumentPathText" Width="260" Margin="8" VerticalAlignment="Center" Text="فایلی انتخاب نشده"/>
+        </WrapPanel></ScrollViewer>
+       </Expander>
        <TextBlock x:Name="FormMessage" Foreground="#16845B" Margin="8,5"/>
       </StackPanel>
      </Border>
