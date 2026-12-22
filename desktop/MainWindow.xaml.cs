@@ -672,6 +672,7 @@ public partial class MainWindow : Window
         if (_activeAutomationApplicantId is not Guid id || !_store.MonitoringEnabled || _resultHandled) return;
         if (!e.IsSuccess)
         {
+            CleanupDecryptedDocument();
             var interrupted = _store.Applicants.FirstOrDefault(x => x.Id == id);
             if (interrupted is not null)
             {
@@ -696,6 +697,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            CleanupDecryptedDocument();
             if (_activeAutomationApplicantId is Guid failedId && _store.Applicants.FirstOrDefault(x => x.Id == failedId) is { } failed)
             {
                 MarkApplicantForReview(failed, "آماده‌سازی مرورگر/بارگذاری مدرک ناموفق بود: " + ex.Message);
@@ -745,6 +747,7 @@ public partial class MainWindow : Window
         {
             var reason = response.TryGetProperty("error", out var error) ? error.GetString() ?? "فرم تکمیل نشد" : "فرم تکمیل نشد";
             _preparedApplicantId = null;
+            CleanupDecryptedDocument();
             MarkApplicantForReview(applicant, reason);
             _activeAutomationApplicantId = null;
             AutomationStatus.Text = $"پرونده «{applicant.Name}» برای بررسی انسانی کنار گذاشته شد: {reason}";
