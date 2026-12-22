@@ -9,4 +9,7 @@
     <RootNamespace>PROGE</RootNamespace>
     <Version>1.0.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" />
+  </ItemGroup>
 </Project>
