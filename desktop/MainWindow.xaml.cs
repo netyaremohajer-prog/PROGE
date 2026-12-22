@@ -77,6 +77,7 @@ public sealed class Store
     public bool AutoQueue { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
+    public string AgentToken { get; set; } = "";
 }
 
 public partial class MainWindow : Window
@@ -111,6 +112,8 @@ public partial class MainWindow : Window
         Closing += (_, _) => CleanupDecryptedDocument();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
+        _agentToken = _store.AgentToken ?? "";
+        AgentTokenInput.Password = _agentToken;
         UpdateDocumentOptions();
         ApplicantsGrid.ItemsSource = _visibleApplicants;
         QueueGrid.ItemsSource = _visibleQueue;
@@ -1047,6 +1050,7 @@ public partial class MainWindow : Window
         ApplyWindowsStartup(_store.StartWithWindows);
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
         _agentToken = AgentTokenInput.Password.Trim();
+        _store.AgentToken = _agentToken;
         SaveStore();
         await SendHeartbeatAsync();
         await SyncCloudAsync(true);
