@@ -19,6 +19,7 @@ const claimEnd = worker.indexOf('if(p==="/api/agent/renew"', claimStart);
 assert(claimStart >= 0 && claimEnd > claimStart, "Atomic claim route not found.");
 const claimRoute = worker.slice(claimStart, claimEnd);
 assert(claimRoute.includes("applicant_documents"), "Cloud claim must require an uploaded R2 document.");
+assert(claimRoute.includes("documentKey"), "Claim response must include the exact R2 document key.");
 assert(claimRoute.includes("status='نیازمند بررسی'"), "Expired claims must move to manual review.");
 const claimSelector = claimRoute.slice(claimRoute.indexOf("WHERE id=(SELECT"));
 assert(claimSelector.includes("status='در انتظار'") && !claimSelector.includes("status='در حال پردازش' AND lease_until IS NOT NULL"), "Expired/uncertain claims must not be auto-retried.");
@@ -35,6 +36,7 @@ assert(desktop.includes("_store.AgentId"), "Desktop must use a unique persisted 
 assert(!desktop.includes('"desktop-main"'), "A fixed shared Agent ID must not remain.");
 assert(desktop.includes("ActiveCloudClaimId") && desktop.includes("RecoverActiveCloudClaimAsync"), "Cloud claim recovery must persist across restarts.");
 assert(desktop.includes("CloudDocumentUploadPending") && desktop.includes("UploadCloudDocumentAsync"), "Local attachments must be queued for private cloud upload.");
+assert(desktop.includes("DownloadCloudDocumentAsync(claimedId)"), "Claimed cloud document must be downloaded directly before entering the local queue.");
 assert(desktop.includes("/api/agent/settings"), "Desktop settings must use Agent-authenticated endpoints.");
 assert(desktop.includes("ZahedanImmediate") && desktop.includes("IsCityScheduleDue"), "Immediate Zahedan scheduling must be wired into the local scheduler.");
 assert(panel.includes('name="zahedanImmediate"') && worker.includes("zahedanImmediate"), "Immediate Zahedan setting must be shared through the web panel and Worker API.");
