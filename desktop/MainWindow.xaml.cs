@@ -651,7 +651,6 @@ public partial class MainWindow : Window
         Refresh();
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
         QueueStatus.Text = _visibleQueue.Count == 0 ? "صف محلی خالی است؛ دریافت پرونده ابری بعدی..." : $"پرونده بعدی: {_visibleQueue[0].Name}";
-        if (_store.AutoQueue) await ClaimNextCloudApplicantAsync(false);
         ScheduleCloudSync();
     }
 
