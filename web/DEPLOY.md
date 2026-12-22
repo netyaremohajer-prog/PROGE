@@ -33,6 +33,8 @@ npx wrangler@latest d1 execute proge-applicants --remote --file=web/migrations/0
 وضعیت حساب Cloudflare متصل به این پروژه در ۲۲ دسامبر ۲۰۲۶: migrationهای `0006` و `0007` اجرا و وجود جدول‌های `auth_rate_limits` و `applicant_documents` تأیید شده است. در همان دیتابیس دوباره نیازی به اجرای این دو فایل نیست؛ برای دیتابیس جدید یا جداگانه طبق فهرست بالا اجرا کنید.
 
 ## فضای خصوصی مدارک R2
+**وضعیت حساب متصل در ۲۲ دسامبر ۲۰۲۶:** بررسی API حساب نشان داد R2 هنوز فعال نشده و درخواست فهرست bucketها خطای 10042 («Please enable R2 through the Cloudflare Dashboard») می‌دهد. همچنین Worker زنده فعلاً binding به نام `DOCUMENTS` ندارد. در نتیجه، تا زمانی که R2 را در Dashboard فعال و bucket را ایجاد نکنید، آپلود مدارک وب با پاسخ 503 متوقف می‌شود؛ قابلیت مدارک محلی دسکتاپ مستقل از R2 کار می‌کند.
+
 ابتدا در Cloudflare Dashboard، محصول R2 را برای حساب فعال کنید؛ اگر R2 فعال نباشد، ساخت bucket از API/CLI با خطای فعال‌سازی متوقف می‌شود. سپس از ریشه مخزن:
 ```powershell
 npx wrangler@latest r2 bucket create proge-documents
