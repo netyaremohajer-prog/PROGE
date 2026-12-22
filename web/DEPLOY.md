@@ -47,7 +47,7 @@ npx wrangler@latest deploy --config web/wrangler.toml
 
 ## صف ابری اتمیک
 - POST /api/agent/claim با Bearer توکن Agent و بدنه {"agentId":"desktop-main","leaseSeconds":180} یک پرونده را اتمیک به Agent واگذار می‌کند.
-- Lease بین ۶۰ تا ۹۰۰ ثانیه محدود است و پرونده منقضی‌شده قابل واگذاری مجدد خواهد بود.
+- Lease بین ۶۰ تا ۹۰۰ ثانیه محدود است و پرونده منقضی‌شده قابل واگذاری مجدد خواهد بود. فقط پرونده‌هایی که `form_data.document_ready=true` دارند Claim می‌شوند؛ این مقدار پس از پیوست فایل در دسکتاپ ثبت می‌شود.
 - POST /api/agent/renew با agentId و applicantId، Lease پرونده مالک را تمدید می‌کند.
 - PATCH /api/agent/applicants/{id} با agentId فقط توسط Agent مالک پذیرفته می‌شود.
 - برای آزادسازی، وضعیت «در انتظار»؛ برای پایان کار وضعیت‌هایی مانند «موفق»، «نیازمند کد»، «خطا» یا «متوقف» ارسال کنید.
