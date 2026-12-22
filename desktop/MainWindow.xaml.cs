@@ -652,6 +652,9 @@ public partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(a.Phone))missing.Add("شماره تماس");
         if(string.IsNullOrWhiteSpace(a.DocumentPath)||!File.Exists(a.DocumentPath))missing.Add("فایل تذکره/مدرک");
         if(d.TryGetValue("date_of_birth",out var birth)&&!string.IsNullOrWhiteSpace(birth)&&!DateTime.TryParseExact(birth,"yyyy/MM/dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))missing.Add("فرمت تاریخ تولد YYYY/MM/DD");
+        if(d.TryGetValue("last_return_date_to_afghanistan",out var returned)&&!string.IsNullOrWhiteSpace(returned)&&!DateTime.TryParseExact(returned,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))missing.Add("فرمت آخرین تاریخ ورود YYYY-MM-DD");
+        if(d.TryGetValue("Number_of_children",out var familyCount)&&!string.IsNullOrWhiteSpace(familyCount)&&(!int.TryParse(familyCount,out var count)||count<0))missing.Add("تعداد اعضای خانواده باید عدد صفر یا بیشتر باشد");
+        if(d.TryGetValue("email_address",out var email)&&!string.IsNullOrWhiteSpace(email)&&!System.Net.Mail.MailAddress.TryCreate(email,out _))missing.Add("نشانی ایمیل معتبر نیست");
         return missing;
     }
     private void SelectDocument_Click(object sender,RoutedEventArgs e)
