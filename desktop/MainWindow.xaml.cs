@@ -677,6 +677,28 @@ public partial class MainWindow : Window
             var nationalIdCol = Find("کد ملی", "شناسه", "nationalid", "national_id");
             var cityCol = Find("شهر", "city");
             var noteCol = Find("یادداشت", "یادداشت پرونده", "notes", "note");
+            var formColumns = new Dictionary<string, int>
+            {
+                ["surname"] = Find("surname", "تخلص"), ["fathers_name"] = Find("fathers_name", "father_name", "نام پدر"),
+                ["grandfathers_name"] = Find("grandfathers_name", "grandfather_name", "نام پدربزرگ"),
+                ["mothers_name"] = Find("mothers_name", "mother_name", "نام مادر"),
+                ["date_of_birth"] = Find("date_of_birth", "birth_date", "تاریخ تولد"),
+                ["gender"] = Find("gender", "جنسیت"), ["occupation"] = Find("occupation", "job", "شغل"),
+                ["religion"] = Find("religion", "دین"), ["country"] = Find("country", "birth_country", "کشور تولد"),
+                ["province"] = Find("province", "birth_province", "ولایت تولد"),
+                ["city"] = Find("birth_city", "birthplace_city", "شهر تولد", "ولسوالی تولد"),
+                ["duration_of_residence_abroad"] = Find("duration_of_residence_abroad", "residence_duration", "مدت اقامت خارج"),
+                ["last_return_date_to_afghanistan"] = Find("last_return_date_to_afghanistan", "last_return_date", "آخرین تاریخ ورود"),
+                ["current_residenced"] = Find("current_residenced", "current_residence", "محل سکونت فعلی"),
+                ["Number_of_children"] = Find("Number_of_children", "family_count", "تعداد اعضای خانواده"),
+                ["Ch_names"] = Find("Ch_names", "family_names", "نام اعضای خانواده"),
+                ["marital_status"] = Find("marital_status", "maritalstatus", "وضعیت تأهل"),
+                ["mother_tongue"] = Find("mother_tongue", "زبان مادری"), ["thumbprint"] = Find("thumbprint", "ethnicity", "قوم"),
+                ["phone_number"] = Find("phone_number", "شماره تماس", "تلفن"), ["email_address"] = Find("email_address", "email", "ایمیل"),
+                ["post_address"] = Find("post_address", "postal_address", "آدرس پستی"),
+                ["team_detail"] = Find("team_detail", "document_type", "نوع مدرک خارجی"),
+                ["foreign_document_number"] = Find("foreign_document_number", "foreign_number", "شماره مدرک خارجی")
+            };
             var added = 0;
             foreach (var row in rows.Skip(1))
             {
@@ -693,6 +715,7 @@ public partial class MainWindow : Window
                     NationalId = Value(nationalIdCol),
                     City = city == "زاهدان" ? "زاهدان" : "مشهد",
                     Note = Value(noteCol),
+                    FormData = formColumns.Where(pair => pair.Value >= 0).ToDictionary(pair => pair.Key, pair => Value(pair.Value), StringComparer.OrdinalIgnoreCase),
                     CreatedAt = DateTimeOffset.UtcNow.AddTicks(added++),
                     UpdatedAt = DateTimeOffset.UtcNow
                 });
@@ -799,9 +822,11 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "PROGE-applicants.csv", Filter = "CSV UTF-8 (*.csv)|*.csv" };
         if (dialog.ShowDialog() != true) return;
         static string Escape(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "کد ملی", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
+        var fields = new[] { "surname", "fathers_name", "grandfathers_name", "mothers_name", "date_of_birth", "gender", "occupation", "religion", "country", "province", "city", "duration_of_residence_abroad", "last_return_date_to_afghanistan", "current_residenced", "Number_of_children", "Ch_names", "marital_status", "mother_tongue", "thumbprint", "phone_number", "email_address", "post_address", "team_detail", "foreign_document_number" };
+        var headers = new[] { "نام و نام خانوادگی", "شماره تماس", "شناسه", "شهر نوبت", "وضعیت", "یادداشت", "تاریخ ثبت" }.Concat(fields).ToArray();
+        var lines = new List<string> { string.Join(",", headers.Select(Escape)) };
         lines.AddRange(_store.Applicants.OrderBy(x => x.CreatedAt).Select(a =>
-            string.Join(",", new[] { a.Name, a.Phone, a.NationalId, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
+            string.Join(",", new[] { a.Name, a.Phone, a.NationalId, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Concat(fields.Select(k => a.FormData.TryGetValue(k, out var value) ? value : "")).Select(Escape))));
         File.WriteAllText(dialog.FileName, "\uFEFF" + string.Join("\r\n", lines), new UTF8Encoding(true));
         FormMessage.Text = "خروجی CSV ذخیره شد.";
     }
