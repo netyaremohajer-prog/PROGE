@@ -191,7 +191,7 @@ public static class ReceiptExporter
 
             var rows = Rows(a, get);
             var colWidth = 900d;
-            var rowHeight = 57d;
+            var rowHeight = 62d;
             for (var i = 0; i < rows.Length; i++)
             {
                 var column = i % 2;
@@ -199,10 +199,10 @@ public static class ReceiptExporter
                 var x = column == 0 ? 1050d : 90d;
                 var y = 340 + row * rowHeight;
                 dc.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(225, 228, 235)), 1),
-                    new Rect(x, y, colWidth, 56));
-                DrawText(dc, rows[i].Label, 19, Brushes.DarkSlateGray, new Point(x + 650, y + 8), 220, TextAlignment.Right);
+                    new Rect(x, y, colWidth, 61));
+                DrawText(dc, rows[i].Label, 17, Brushes.DarkSlateGray, new Point(x + 650, y + 6), 220, TextAlignment.Right, 50);
                 var value = string.IsNullOrWhiteSpace(rows[i].Value) ? "—" : rows[i].Value;
-                DrawText(dc, value, 19, Brushes.Black, new Point(x + 15, y + 8), 620, TextAlignment.Right);
+                DrawText(dc, value, 17, Brushes.Black, new Point(x + 15, y + 6), 620, TextAlignment.Right, 50);
             }
 
             dc.DrawRectangle(Brushes.White, new Pen(purple, 5), new Rect(45, 1225, 245, 145));
@@ -220,14 +220,14 @@ public static class ReceiptExporter
         encoder.Save(stream);
     }
 
-    private static void DrawText(DrawingContext dc, string text, double size, Brush brush, Point origin, double maxWidth, TextAlignment alignment)
+    private static void DrawText(DrawingContext dc, string text, double size, Brush brush, Point origin, double maxWidth, TextAlignment alignment, double maxHeight = 180)
     {
         var formatted = new FormattedText(text, CultureInfo.GetCultureInfo("fa-IR"), FlowDirection.RightToLeft,
             new Typeface("Tahoma"), size, brush, 1.0)
         {
             MaxTextWidth = maxWidth,
             TextAlignment = alignment,
-            MaxTextHeight = 180
+            MaxTextHeight = maxHeight
         };
         dc.DrawText(formatted, origin);
     }
