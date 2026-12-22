@@ -41,11 +41,12 @@ public sealed class CloudApplicant
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; }
+public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
 
 public sealed class Store
 {
     public List<Applicant> Applicants { get; set; } = [];
+    public List<string> DeletedApplicantIds { get; set; } = [];
     public string Schedule { get; set; } = "08:00";
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
@@ -89,6 +90,7 @@ public partial class MainWindow : Window
             var loaded = JsonSerializer.Deserialize<Store>(File.ReadAllText(_file));
             if (loaded is not null) _store = loaded;
             _store.Applicants ??= [];
+            _store.DeletedApplicantIds ??= [];
             foreach (var item in _store.Applicants)
             {
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
@@ -237,6 +239,7 @@ public partial class MainWindow : Window
     {
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا یک پرونده را انتخاب کنید."); return; }
         if (MessageBox.Show($"پرونده «{a.Name}» حذف شود؟", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _store.DeletedApplicantIds.Add(a.Id.ToString());
         _store.Applicants.Remove(a);
         SaveStore();
         ClearEditor();
@@ -394,9 +397,10 @@ public partial class MainWindow : Window
             }).ToList();
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
             push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            push.Content = JsonContent.Create(new { items = payload });
+            push.Content = JsonContent.Create(new { items = payload, deletedIds = _store.DeletedApplicantIds.ToArray() });
             using var pushed = await Http.SendAsync(push);
             if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
+            _store.DeletedApplicantIds.Clear();
 
             using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync");
             pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
@@ -404,6 +408,8 @@ public partial class MainWindow : Window
             if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
             var cloud = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
             var changed = false;
+            var deleted = cloud.DeletedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (deleted.Count > 0) { var removed = _store.Applicants.RemoveAll(x => deleted.Contains(x.Id.ToString())); changed |= removed > 0; }
             foreach (var remote in cloud.Items)
             {
                 if (!Guid.TryParse(remote.Id, out var id)) continue;
