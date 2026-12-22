@@ -47,6 +47,7 @@ for (const field of ["surname","fathers_name","grandfathers_name","mothers_name"
 }
 assert(xaml.includes('x:Name="EdgeXInput"') && xaml.includes('x:Name="FirefoxXInput"') && xaml.includes('x:Name="ChromeXInput"') && xaml.includes('x:Name="OperaXInput"'), "Four browser layout controls missing.");
 assert(desktop.includes("ArrangeAllBrowsers_Click"), "Apply-browser-layout action missing.");
+assert(desktop.includes("startInfo.ArgumentList.Add(AppointmentFormUrl)"), "External browser buttons must open the NSIA appointment URL.");
 assert(receipt.includes('("تعداد اعضای خانواده", get("Number_of_children"))'), "Receipt HTML/JPG must include family size.");
 assert(receipt.includes("TextAlignment alignment, double maxHeight = 180") && receipt.includes("TextAlignment.Right, 50"), "Receipt JPG values must be height-limited to avoid row overlap.");
 
