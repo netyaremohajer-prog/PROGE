@@ -640,6 +640,7 @@ public partial class MainWindow : Window
     {
         var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
         if (applicant is null) { _activeAutomationApplicantId = null; return; }
+        await AttachApplicantDocumentAsync(applicant.DocumentPath);
         var data = new Dictionary<string, string>(applicant.FormData ?? new(), StringComparer.OrdinalIgnoreCase);
         data["name"] = data.GetValueOrDefault("name", applicant.Name);
         data["phone_number"] = data.GetValueOrDefault("phone_number", applicant.Phone);
@@ -771,9 +772,9 @@ public partial class MainWindow : Window
         try
         {
             var folder = ReceiptExporter.Export(applicant, ReceiptRoot);
-            await File.WriteAllTextAsync(Path.Combine(folder, "nsia-response.html"),
-                await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML").ContinueWith(t => t.Result),
-                new UTF8Encoding(false));
+            var rawHtml = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
+            var responseHtml = JsonSerializer.Deserialize<string>(rawHtml) ?? rawHtml;
+            await File.WriteAllTextAsync(Path.Combine(folder, "nsia-response.html"), responseHtml, new UTF8Encoding(false));
             await using var stream = File.Create(Path.Combine(folder, "nsia-response.jpg"));
             await AppointmentBrowser.CoreWebView2.CapturePreviewAsync(
                 Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
