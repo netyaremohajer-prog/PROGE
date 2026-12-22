@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -98,6 +97,7 @@ public partial class MainWindow : Window
     private Guid? _activeAutomationApplicantId;
     private Guid? _preparedApplicantId;
     private bool _resultHandled;
+    private bool _submissionTriggered;
     private string? _activeDecryptedDocumentPath;
     private static readonly byte[] DocumentEntropy = Encoding.UTF8.GetBytes("PROGE:attachment:v1");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
@@ -551,6 +551,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task ReleaseActiveCloudClaimAsync(Guid id, string status)
+    {
+        if (string.Equals(_activeCloudClaimId, id.ToString(), StringComparison.OrdinalIgnoreCase))
+            await SetCloudClaimStatusAsync(id, status);
+    }
+
     private async Task<bool> SetCloudClaimStatusAsync(Guid id, string status)
     {
         try
@@ -667,6 +673,7 @@ public partial class MainWindow : Window
             _activeAutomationApplicantId = next.Id;
             _preparedApplicantId = null;
             _resultHandled = false;
+            _submissionTriggered = false;
             next.Status = "در حال پردازش";
             next.Attempts++;
             next.UpdatedAt = DateTimeOffset.UtcNow;
@@ -701,6 +708,7 @@ public partial class MainWindow : Window
         if (!e.IsSuccess)
         {
             CleanupDecryptedDocument();
+            await ReleaseActiveCloudClaimAsync(id, "در انتظار");
             var interrupted = _store.Applicants.FirstOrDefault(x => x.Id == id);
             if (interrupted is not null)
             {
@@ -712,6 +720,7 @@ public partial class MainWindow : Window
             }
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
+            _submissionTriggered = false;
             AutomationStatus.Text = "اتصال به سامانه یا بارگذاری صفحه ناموفق بود؛ همان پرونده با فاصله مجاز دوباره تلاش خواهد شد.";
             return;
         }
@@ -761,15 +770,12 @@ public partial class MainWindow : Window
             if (typeof showSubOptions === 'function') showSubOptions();
             const detail = d.team === 'team2' ? 'team2_detail' : 'team3_detail';
             set(detail, 'foreign');
-            const btn = document.getElementById('submitAppointment')
-                || document.querySelector('.appointment-form button[type=""submit""], .appointment-form input[type=""submit""]');
-            if (!btn) return JSON.stringify({{ok:false,error:'دکمه ارسال فرم در صفحه NSIA پیدا نشد'}});
-            if (!document.querySelector('.appointment-form')?.reportValidity())
-                return JSON.stringify({{ok:false,error:'اعتبارسنجی فرم با اطلاعات فعلی ناموفق است'}});
-            btn.click();
-            return JSON.stringify({{ok:true,stage:'captcha'}});
+            const form = document.querySelector('.appointment-form');
+            if (!form) return JSON.stringify({{ok:false,error:'فرم اصلی NSIA پیدا نشد'}});
+            if (!form.reportValidity())
+                return JSON.stringify({{ok:false,error:'اعتبارسنجی فیلدهای فرم ناموفق است'}});
+            return JSON.stringify({{ok:true,stage:'ready'}});
         }})();";
-        _preparedApplicantId = id; // Set before the click to prevent a fast navigation from submitting the same form twice.
         var raw = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync(script);
         var response = JsonDocument.Parse(JsonSerializer.Deserialize<string>(raw) ?? "{}").RootElement;
         if (!response.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
@@ -784,11 +790,59 @@ public partial class MainWindow : Window
         }
 
         _preparedApplicantId = id;
+        _submissionTriggered = false;
         applicant.Status = "در انتظار CAPTCHA";
         applicant.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
-        AutomationStatus.Text = $"فرم «{applicant.Name}» تکمیل شد. اکنون CAPTCHAهای نمایش‌داده‌شده را خودتان حل کنید؛ پس از تأیید صفحه، پاسخ سامانه خودکار بررسی می‌شود.";
+        AutomationStatus.Text = $"اطلاعات «{applicant.Name}» تکمیل شد؛ برنامه CAPTCHA را دور نمی‌زند. پس از تشخیص تأیید انسانی، ارسال فرم انجام می‌شود.";
+    }
+
+    private async Task TrySubmitAfterHumanCaptchaAsync(Guid id, Applicant applicant)
+    {
+        if (_submissionTriggered || _preparedApplicantId != id || AppointmentBrowser.CoreWebView2 is null) return;
+        const string script = @"(() => {
+            const form = document.querySelector('.appointment-form');
+            if (!form) return JSON.stringify({state:'invalid',error:'فرم اصلی NSIA پیدا نشد'});
+            const captchaWidget = document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey],iframe[src*=' + '""recaptcha""' + '],iframe[src*=' + '""hcaptcha""' + '],iframe[src*=' + '""challenges.cloudflare.com""' + ']');
+            const tokens = ['g-recaptcha-response','h-captcha-response','cf-turnstile-response']
+                .map(n => document.querySelector('[name=' + '""' + n + '""' + ']')?.value || '')
+                .some(v => v.trim().length > 0);
+            if (captchaWidget && !tokens) return JSON.stringify({state:'waiting-captcha'});
+            if (!form.reportValidity()) return JSON.stringify({state:'invalid',error:'اعتبارسنجی فرم ناموفق است؛ اطلاعات را بررسی کنید.'});
+            const btn = document.getElementById('submitAppointment')
+                || form.querySelector('button[type=' + '""submit""' + '],input[type=' + '""submit""' + ']');
+            if (!btn) return JSON.stringify({state:'invalid',error:'دکمه ارسال فرم پیدا نشد'});
+            btn.click();
+            return JSON.stringify({state:'submitted'});
+        })();";
+        _submissionTriggered = true;
+        var raw = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync(script);
+        var resultText = JsonSerializer.Deserialize<string>(raw) ?? "{}";
+        using var result = JsonDocument.Parse(resultText);
+        var state = result.RootElement.TryGetProperty("state", out var stateNode) ? stateNode.GetString() : "";
+        if (state == "waiting-captcha")
+        {
+            _submissionTriggered = false;
+            AutomationStatus.Text = $"فرم «{applicant.Name}» آماده است؛ CAPTCHA را در صفحه مرورگر تکمیل کنید. پس از تأیید، برنامه ارسال را ادامه می‌دهد.";
+            return;
+        }
+        if (state == "invalid")
+        {
+            _submissionTriggered = false;
+            var reason = result.RootElement.TryGetProperty("error", out var errorNode) ? errorNode.GetString() ?? "فرم معتبر نیست." : "فرم معتبر نیست.";
+            MarkApplicantForReview(applicant, reason);
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            AutomationStatus.Text = $"پرونده «{applicant.Name}» نیازمند اصلاح است: {reason}";
+            return;
+        }
+        if (state != "submitted")
+        {
+            _submissionTriggered = false;
+            throw new InvalidDataException("وضعیت ارسال فرم NSIA قابل تشخیص نیست.");
+        }
+        AutomationStatus.Text = $"CAPTCHA تأیید شد؛ فرم «{applicant.Name}» ارسال شد و پاسخ سامانه در حال بررسی است.";
     }
 
     private async Task AttachApplicantDocumentAsync(string filePath)
@@ -866,8 +920,10 @@ public partial class MainWindow : Window
             applicant.UpdatedAt = DateTimeOffset.UtcNow;
             SaveStore();
             Refresh();
+            await ReleaseActiveCloudClaimAsync(applicant.Id, "در انتظار");
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
+            _submissionTriggered = false;
             AutomationStatus.Text = $"ظرفیت برای «{applicant.Name}» تکمیل بود؛ پرونده در صف ماند و در زمان مجاز بعدی دوباره بررسی می‌شود.";
             return;
         }
@@ -878,7 +934,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_preparedApplicantId == id && !url.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase)
+        if (url.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase)
+            && _preparedApplicantId == id && !_submissionTriggered)
+        {
+            await TrySubmitAfterHumanCaptchaAsync(id, applicant);
+            return;
+        }
+
+        if (_preparedApplicantId == id && _submissionTriggered
             && (text.Contains("خطا", StringComparison.OrdinalIgnoreCase) || text.Contains("نامعتبر", StringComparison.OrdinalIgnoreCase)
                 || text.Contains("required", StringComparison.OrdinalIgnoreCase) || text.Contains("invalid", StringComparison.OrdinalIgnoreCase)))
         {
@@ -930,6 +993,7 @@ public partial class MainWindow : Window
             : "صفحه به مسیر موفقیت NSIA رفت، اما شماره تأیید/پیگیری قابل استخراج نبود؛ برای جلوگیری از اعلام موفقیت غیرقطعی، پرونده نیازمند بررسی پاسخ اصلی سامانه است.");
         SaveStore();
         Refresh();
+        await ReleaseActiveCloudClaimAsync(applicant.Id, confirmed ? "موفق" : "خطا");
         try
         {
             var folder = ReceiptExporter.Export(applicant, ReceiptRoot);
@@ -952,6 +1016,7 @@ public partial class MainWindow : Window
         }
         _activeAutomationApplicantId = null;
         _preparedApplicantId = null;
+        _submissionTriggered = false;
         QueueStatus.Text = confirmed
             ? $"پرونده «{applicant.Name}» با شماره تأیید {confirmationNumber} تکمیل شد؛ پرونده بعدی بررسی می‌شود."
             : $"پرونده «{applicant.Name}» نیازمند بررسی پاسخ NSIA است؛ پرونده بعدی بررسی می‌شود.";
@@ -982,9 +1047,11 @@ public partial class MainWindow : Window
         if (MessageBox.Show($"پرونده «{applicant.Name}» با یادداشت مشکل ثبت و از چرخه فعلی خارج شود؟", "ثبت مشکل پرونده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         _resultHandled = true;
         CleanupDecryptedDocument();
+        await ReleaseActiveCloudClaimAsync(applicant.Id, "خطا");
         MarkApplicantForReview(applicant, "اپراتور مشکل اساسی/مدرک را گزارش کرد؛ پرونده از چرخه خودکار خارج شد.");
         _activeAutomationApplicantId = null;
         _preparedApplicantId = null;
+        _submissionTriggered = false;
         AutomationStatus.Text = $"پرونده «{applicant.Name}» یادداشت شد و از چرخه فعلی خارج شد.";
         try { AppointmentBrowser.CoreWebView2.Navigate("about:blank"); } catch { }
     }
@@ -1047,9 +1114,10 @@ public partial class MainWindow : Window
 
     private async void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (!TimeSpan.TryParse(ScheduleInput.Text, CultureInfo.InvariantCulture, out _))
+        var clockPattern = new Regex(@"^(?:[01]\d|2[0-3]):[0-5]\d$", RegexOptions.CultureInvariant);
+        if (!clockPattern.IsMatch(ScheduleInput.Text.Trim()) || !clockPattern.IsMatch(ScheduleZahedanInput.Text.Trim()))
         {
-            MessageBox.Show("ساعت را به شکل 08:00 وارد کنید."); return;
+            MessageBox.Show("ساعت شروع مشهد و زاهدان را جداگانه با قالب 24 ساعته HH:mm وارد کنید؛ نمونه: 08:00."); return;
         }
         if (!int.TryParse(RetryInput.Text, out var minutes) || minutes is < 1 or > 60)
         {
@@ -1065,7 +1133,8 @@ public partial class MainWindow : Window
         _store.RetryMinutes = minutes;
         _store.AutoQueue = AutoQueueCheck.IsChecked == true;
         _store.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
-        ApplyWindowsStartup(_store.StartWithWindows);
+        try { ApplyWindowsStartup(_store.StartWithWindows); }
+        catch (Exception ex) { MessageBox.Show("تنظیم اجرای خودکار ویندوز انجام نشد: " + ex.Message); return; }
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
         _agentToken = AgentTokenInput.Password.Trim();
         _store.AgentToken = _agentToken;
@@ -1301,7 +1370,10 @@ public partial class MainWindow : Window
         var missing=required.Where(x=>!d.TryGetValue(x.Key,out var v)||string.IsNullOrWhiteSpace(v)).Select(x=>x.Value).ToList();
         if(string.IsNullOrWhiteSpace(a.Phone))missing.Add("شماره تماس");
         if(string.IsNullOrWhiteSpace(a.DocumentPath)||!File.Exists(a.DocumentPath))missing.Add("فایل تذکره/مدرک");
-        if(d.TryGetValue("date_of_birth",out var birth)&&!string.IsNullOrWhiteSpace(birth)&&!DateTime.TryParseExact(birth,"yyyy/MM/dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))missing.Add("فرمت تاریخ تولد YYYY/MM/DD");
+        if(d.TryGetValue("date_of_birth",out var birth)&&!string.IsNullOrWhiteSpace(birth)
+            && (!Regex.IsMatch(birth, @"^(19\d{2}|20\d{2})/(0[1-9]|1[0-2])/(0[1-9]|[12]\d|3[01])$", RegexOptions.CultureInvariant)
+                || !DateTime.TryParseExact(birth,"yyyy/MM/dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _)))
+            missing.Add("تاریخ تولد باید مطابق اعتبارسنجی NSIA در قالب میلادی YYYY/MM/DD و بین سال‌های 1900 تا 2099 باشد");
         if(d.TryGetValue("last_return_date_to_afghanistan",out var returned)&&!string.IsNullOrWhiteSpace(returned)&&!DateTime.TryParseExact(returned,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))missing.Add("فرمت آخرین تاریخ ورود YYYY-MM-DD");
         if(d.TryGetValue("Number_of_children",out var familyCount)&&!string.IsNullOrWhiteSpace(familyCount)&&(!int.TryParse(familyCount,out var count)||count<0))missing.Add("تعداد اعضای خانواده باید عدد صفر یا بیشتر باشد");
         if(d.TryGetValue("email_address",out var email)&&!string.IsNullOrWhiteSpace(email)&&!System.Net.Mail.MailAddress.TryCreate(email,out _))missing.Add("نشانی ایمیل معتبر نیست");
