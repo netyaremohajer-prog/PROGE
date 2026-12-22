@@ -25,7 +25,7 @@ public sealed class Applicant
     public string Note { get; set; } = "";
     public string Status { get; set; } = "جدید";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
 }
 
 public sealed class CloudApplicant
@@ -93,6 +93,7 @@ public partial class MainWindow : Window
             {
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                 if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
+                if (item.UpdatedAt == default) item.UpdatedAt = item.CreatedAt;
             }
         }
         catch (Exception ex)
