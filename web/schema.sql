@@ -9,7 +9,10 @@ CREATE TABLE IF NOT EXISTS applicants (
   notes TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'در انتظار',
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT ''
+  updated_at TEXT NOT NULL DEFAULT '',
+  claimed_by TEXT,
+  claimed_at TEXT,
+  lease_until TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_applicants_status_created ON applicants(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_applicants_city_status ON applicants(city, status);
@@ -35,3 +38,5 @@ CREATE TABLE IF NOT EXISTS activity_log (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_status_seen ON agent_status(last_seen);
 CREATE INDEX IF NOT EXISTS idx_activity_log_created ON activity_log(created_at);
+
+CREATE INDEX IF NOT EXISTS idx_applicants_claimable ON applicants(status, lease_until, created_at);
