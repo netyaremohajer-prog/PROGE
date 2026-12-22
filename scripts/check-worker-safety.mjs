@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const worker = readFileSync("web/worker.js", "utf8");
+const panel = readFileSync("web/index.html", "utf8");
+const desktop = readFileSync("desktop/MainWindow.xaml.cs", "utf8");
+const xaml = readFileSync("desktop/MainWindow.xaml", "utf8");
+
+const syncStart = worker.indexOf('if(p==="/api/agent/sync"&&req.method==="POST")');
+const syncEnd = worker.indexOf('if(p==="/api/agent/heartbeat"', syncStart);
+assert(syncStart >= 0 && syncEnd > syncStart, "Agent sync route not found.");
+const syncRoute = worker.slice(syncStart, syncEnd);
+assert(syncRoute.includes("activeDelete"), "Sync tombstones must protect active leases.");
+assert(syncRoute.includes("applicants.claimed_by IS NULL"), "Sync upsert must check claim ownership.");
+assert(!syncRoute.includes("claimed_by=NULL"), "Sync upsert must never clear active claim ownership.");
+
+const claimStart = worker.indexOf('if(p==="/api/agent/claim"&&req.method==="POST")');
+const claimEnd = worker.indexOf('if(p==="/api/agent/renew"', claimStart);
+assert(claimStart >= 0 && claimEnd > claimStart, "Atomic claim route not found.");
+const claimRoute = worker.slice(claimStart, claimEnd);
+assert(claimRoute.includes("applicant_documents"), "Cloud claim must require an uploaded R2 document.");
+
+assert(worker.includes('if(p==="/api/agent/settings"&&req.method==="GET")'), "Agent settings GET route missing.");
+assert(worker.includes('if(p==="/api/agent/settings"&&req.method==="PUT")'), "Agent settings PUT route missing.");
+assert(worker.includes('if(p==="/api/agent/health"&&req.method==="GET")'), "Agent health route missing.");
+assert(worker.includes("agentDocUploadMatch") && worker.includes('req.method==="PUT"'), "Agent document upload route missing.");
+assert(worker.includes("validateApplicantData"), "Server-side applicant validation missing.");
+assert(worker.includes("lease_until>=?"), "Expired leases must not be renewed or completed.");
+
+assert(desktop.includes("_store.AgentId"), "Desktop must use a unique persisted Agent ID.");
+assert(!desktop.includes('"desktop-main"'), "A fixed shared Agent ID must not remain.");
+assert(desktop.includes("ActiveCloudClaimId") && desktop.includes("RecoverActiveCloudClaimAsync"), "Cloud claim recovery must persist across restarts.");
+assert(desktop.includes("CloudDocumentUploadPending") && desktop.includes("UploadCloudDocumentAsync"), "Local attachments must be queued for private cloud upload.");
+assert(desktop.includes("/api/agent/settings"), "Desktop settings must use Agent-authenticated endpoints.");
+
+for (const field of ["surname","fathers_name","grandfathers_name","mothers_name","date_of_birth","gender","occupation","religion","country","province","city","duration_of_residence_abroad","last_return_date_to_afghanistan","current_residenced","marital_status","mother_tongue","thumbprint","post_address","team_detail","foreign_document_number"]) {
+  assert(panel.includes('required data-nsia="' + field + '"'), "Required NSIA field missing: " + field);
+}
+assert(xaml.includes('x:Name="EdgeXInput"') && xaml.includes('x:Name="FirefoxXInput"') && xaml.includes('x:Name="ChromeXInput"') && xaml.includes('x:Name="OperaXInput"'), "Four browser layout controls missing.");
+assert(desktop.includes("ArrangeAllBrowsers_Click"), "Apply-browser-layout action missing.");
+
+process.stdout.write("PROGE safety invariants verified.\n");
