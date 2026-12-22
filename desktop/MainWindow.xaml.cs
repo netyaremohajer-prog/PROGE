@@ -536,6 +536,8 @@ public partial class MainWindow : Window
             return;
         }
         var missing = GetMissingNsiaFields(applicant);
+        if (!string.IsNullOrWhiteSpace(applicant.CloudDocumentKey))
+            missing.RemoveAll(x => x.Contains("مدرک", StringComparison.OrdinalIgnoreCase));
         if (missing.Count > 0)
         {
             MessageBox.Show("پرونده پیش از ورود به صف ابری باید کامل شود:\n" + string.Join("\n", missing), "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
