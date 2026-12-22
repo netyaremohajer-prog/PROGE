@@ -270,7 +270,7 @@ public partial class MainWindow : Window
                 item.City = item.City is "مشهد" or "زاهدان" ? item.City : "مشهد";
                 item.DocumentPath ??= "";
                 item.CloudDocumentKey ??= "";
-                if (item.CloudQueueEnabled && string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
+                if (string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
                     item.CloudDocumentUploadPending = true;
                 item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
@@ -408,7 +408,7 @@ public partial class MainWindow : Window
             existing.Note = NoteInput.Text.Trim();
             existing.FormData = ReadNsiaFormData();
             existing.DocumentPath = _selectedDocumentPath;
-            if (_selectedDocumentChanged) existing.CloudDocumentUploadPending = existing.CloudQueueEnabled;
+            if (_selectedDocumentChanged) { existing.CloudDocumentKey = ""; existing.CloudDocumentUploadPending = true; }
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
@@ -423,7 +423,7 @@ public partial class MainWindow : Window
                 Note = NoteInput.Text.Trim(),
                 FormData = ReadNsiaFormData(),
                 DocumentPath = _selectedDocumentPath,
-                CloudDocumentUploadPending = false,
+                CloudDocumentUploadPending = !string.IsNullOrWhiteSpace(_selectedDocumentPath) && File.Exists(_selectedDocumentPath),
                 CreatedAt = DateTimeOffset.UtcNow,
                 UpdatedAt = DateTimeOffset.UtcNow
             });
@@ -560,7 +560,7 @@ public partial class MainWindow : Window
                 return;
             }
             applicant.CloudQueueEnabled = true;
-            applicant.CloudDocumentUploadPending = string.IsNullOrWhiteSpace(applicant.CloudDocumentKey);
+            applicant.CloudDocumentUploadPending = applicant.CloudDocumentUploadPending || string.IsNullOrWhiteSpace(applicant.CloudDocumentKey);
             applicant.Status = "در صف";
             applicant.NextAttemptAt = null;
             applicant.UpdatedAt = DateTimeOffset.UtcNow;
