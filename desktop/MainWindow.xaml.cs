@@ -254,6 +254,31 @@ public partial class MainWindow : Window
         ShowPage("Applicants");
     }
 
+    private void SaveReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedApplicant is not { } applicant)
+        {
+            MessageBox.Show("ابتدا متقاضی موردنظر را از فهرست انتخاب کنید.", "ذخیره رسید", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PROGE", "Receipts");
+            var folder = ReceiptExporter.Export(applicant, root);
+            FormMessage.Text = "پوشه رسید متقاضی ساخته شد: " + folder;
+            var open = MessageBox.Show(
+                $"پرونده رسید ساخته شد.\n\n{folder}\n\nپوشه باز شود؟\nمحتویات: receipt.html، receipt.jpg، letterhead.svg، applicant.json و کپی مدرک (در صورت وجود).\n\nاین رسید داخلی PROGE است و تأییدیه رسمی نوبت محسوب نمی‌شود.",
+                "ذخیره رسید", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            if (open == MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("ساخت پوشه رسید ناموفق بود: " + ex.Message, "ذخیره رسید", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void DeleteApplicant_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا یک پرونده را انتخاب کنید."); return; }
