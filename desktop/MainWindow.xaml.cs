@@ -609,7 +609,7 @@ public partial class MainWindow : Window
         ["phone_number"] = PhoneInput.Text.Trim()
     };
 
-    private static string SelectedComboValue(ComboBox combo) => (combo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
+    private static string SelectedComboValue(ComboBox combo) { var value=(combo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ""; return value.StartsWith("انتخاب",StringComparison.OrdinalIgnoreCase) ? "" : value; }
     private static void SetComboValue(ComboBox combo, string? value)
     {
         var item = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(x => string.Equals(x.Content?.ToString(), value, StringComparison.OrdinalIgnoreCase));
