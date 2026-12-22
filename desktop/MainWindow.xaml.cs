@@ -24,7 +24,23 @@ public sealed class Applicant
     public string Note { get; set; } = "";
     public string Status { get; set; } = "جدید";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
 }
+
+public sealed class CloudApplicant
+{
+    public string Id { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string City { get; set; } = "مشهد";
+    public string NationalId { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public string Status { get; set; } = "جدید";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; }
 
 public sealed class Store
 {
@@ -42,6 +58,7 @@ public partial class MainWindow : Window
     private Store _store = new();
     private string _agentToken = "";
     private Guid? _editingId;
+    private bool _syncing;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -59,7 +76,7 @@ public partial class MainWindow : Window
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
-        _agentTimer.Tick += async (_, _) => await SendHeartbeatAsync();
+        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
     }
 
@@ -172,6 +189,7 @@ public partial class MainWindow : Window
             existing.Phone = PhoneInput.Text.Trim();
             existing.City = SelectedCity();
             existing.Note = NoteInput.Text.Trim();
+            existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
         else
@@ -182,7 +200,8 @@ public partial class MainWindow : Window
                 Phone = PhoneInput.Text.Trim(),
                 City = SelectedCity(),
                 Note = NoteInput.Text.Trim(),
-                CreatedAt = DateTimeOffset.Now
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
             });
             FormMessage.Text = "متقاضی با موفقیت ثبت شد.";
         }
@@ -240,6 +259,7 @@ public partial class MainWindow : Window
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا متقاضی را انتخاب کنید."); return; }
         if (a.Status == "در صف") { MessageBox.Show("این پرونده از قبل در صف است."); return; }
         a.Status = "در صف";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         QueueGrid.SelectedItem = _visibleQueue.FirstOrDefault(x => x.Id == a.Id) ?? _visibleQueue.FirstOrDefault();
@@ -250,6 +270,7 @@ public partial class MainWindow : Window
         if (QueueGrid.SelectedItem is not Applicant a) { MessageBox.Show("پرونده‌ای از صف انتخاب کنید."); return; }
         if (MessageBox.Show($"آیا نتیجه موفق پرونده «{a.Name}» را تأیید می‌کنید؟", "تأیید اپراتور", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         a.Status = "نوبت ثبت شد";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
@@ -260,6 +281,7 @@ public partial class MainWindow : Window
     {
         if (QueueGrid.SelectedItem is not Applicant a) return;
         a.Status = "متوقف";
+        a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
@@ -343,7 +365,63 @@ public partial class MainWindow : Window
         _agentToken = AgentTokenInput.Password.Trim();
         SaveStore();
         await SendHeartbeatAsync();
+        await SyncCloudAsync(true);
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async Task SyncCloudAsync(bool showResult)
+    {
+        if (_syncing || string.IsNullOrWhiteSpace(_agentToken) || string.IsNullOrWhiteSpace(_store.WorkerUrl)) return;
+        _syncing = true;
+        try
+        {
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "نوبت ثبت شد" => "موفق", _ => s };
+            string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
+            var payload = _store.Applicants.Select(a => new CloudApplicant
+            {
+                Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone,
+                Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime(),
+                UpdatedAt = a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()
+            }).ToList();
+            using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
+            push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            push.Content = JsonContent.Create(new { items = payload });
+            using var pushed = await Http.SendAsync(push);
+            if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
+
+            using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync");
+            pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            using var pulled = await Http.SendAsync(pull);
+            if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
+            var cloud = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
+            var changed = false;
+            foreach (var remote in cloud.Items)
+            {
+                if (!Guid.TryParse(remote.Id, out var id)) continue;
+                var local = _store.Applicants.FirstOrDefault(x => x.Id == id);
+                var remoteUpdated = remote.UpdatedAt == default ? remote.CreatedAt : remote.UpdatedAt;
+                if (local is not null && local.UpdatedAt >= remoteUpdated) continue;
+                if (local is null)
+                {
+                    local = new Applicant { Id = id, CreatedAt = remote.CreatedAt == default ? DateTimeOffset.UtcNow : remote.CreatedAt };
+                    _store.Applicants.Add(local);
+                }
+                local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone;
+                local.Note = remote.Notes; local.Status = LocalStatus(remote.Status);
+                local.UpdatedAt = remoteUpdated == default ? DateTimeOffset.UtcNow : remoteUpdated;
+                changed = true;
+            }
+            if (changed) { SaveStore(); Refresh(); }
+            StatusText.Text = $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
+            if (showResult) MessageBox.Show($"همگام‌سازی دوطرفه انجام شد. تعداد پرونده‌های دریافتی: {cloud.Items.Count}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "● خطای همگام‌سازی ابری";
+            if (showResult) MessageBox.Show($"همگام‌سازی انجام نشد: {ex.Message}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _syncing = false; }
     }
 
     private async Task SendHeartbeatAsync()
@@ -423,7 +501,8 @@ public partial class MainWindow : Window
                     Phone = phone,
                     City = city == "زاهدان" ? "زاهدان" : "مشهد",
                     Note = Value(noteCol),
-                    CreatedAt = DateTimeOffset.Now.AddTicks(added++)
+                    CreatedAt = DateTimeOffset.UtcNow.AddTicks(added++),
+                    UpdatedAt = DateTimeOffset.UtcNow
                 });
             }
             SaveStore();
