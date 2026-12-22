@@ -612,7 +612,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var now = DateTimeOffset.Now;
+            var now = DateTimeOffset.UtcNow;
+            var iranTime = TimeZoneInfo.ConvertTime(now, GetIranTimeZone());
             var next = _store.Applicants
                 .Where(a => a.Status == "در صف" && (a.NextAttemptAt is null || a.NextAttemptAt <= now))
                 .OrderBy(a => a.CreatedAt)
