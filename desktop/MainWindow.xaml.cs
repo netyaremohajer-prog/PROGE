@@ -1351,7 +1351,10 @@ public partial class MainWindow : Window
         };
         try
         {
-            var process = Process.Start(new ProcessStartInfo(config.Item1, config.Item2) { UseShellExecute = true });
+            var startInfo = new ProcessStartInfo(config.Item1) { UseShellExecute = true };
+            startInfo.ArgumentList.Add(config.Item2);
+            startInfo.ArgumentList.Add(AppointmentFormUrl);
+            Process.Start(startInfo);
             _ = ArrangeBrowserAsync(config.Item1);
             BrowserStatus.Text = $"درخواست اجرای پنجره مستقل {browser} ارسال شد.";
         }
