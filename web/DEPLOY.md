@@ -40,13 +40,15 @@ npx wrangler@latest deploy --config web/wrangler.toml
 4. پرونده آزمایشی را حذف کنید.
 
 ## همگام‌سازی دسکتاپ و وب
-- `GET /api/agent/sync` فهرست پرونده‌ها و شناسه حذف‌شده‌ها را برمی‌گرداند.
-- `POST /api/agent/sync` پرونده‌ها را با مقایسه `updated_at` ثبت/به‌روزرسانی می‌کند و حذف‌های محلی را به‌صورت tombstone منتشر می‌کند.
-- دسکتاپ پس از ذخیره توکن، هر ۳۰ ثانیه همگام‌سازی می‌کند؛ دکمه دستی هم وجود دارد.
+- `GET /api/agent/sync?offset=0` فهرست پرونده‌ها را در صفحه‌های ۲۰۰۰تایی و شناسه حذف‌شده‌ها را برمی‌گرداند؛ Agent همه صفحه‌ها را دریافت می‌کند.
+- `POST /api/agent/sync` تغییرات و tombstoneها را در دسته‌های حداکثر ۲۰۰۰تایی ثبت می‌کند. به‌روزرسانی همگام‌سازی، Lease فعال Agent دیگر را بازنویسی نمی‌کند.
+- `GET /api/agent/settings` و `PUT /api/agent/settings` تنظیمات زمان مشهد و فاصله تلاش مجدد را با توکن Agent همگام می‌کنند.
+- دسکتاپ پس از ذخیره توکن، heartbeat و همگام‌سازی را هر ۳۰ ثانیه اجرا می‌کند؛ دکمه همگام‌سازی دستی نیز وجود دارد.
+- توکن Agent در دسکتاپ با Windows DPAPI برای حساب فعلی ویندوز رمزگذاری می‌شود.
 - برای همگام‌سازی حذف‌ها، migration شماره 0004 الزامی است.
 
 ## صف ابری اتمیک
-- POST /api/agent/claim با Bearer توکن Agent و بدنه {"agentId":"desktop-main","leaseSeconds":180} یک پرونده را اتمیک به Agent واگذار می‌کند.
+- POST /api/agent/claim با Bearer توکن Agent و بدنه شامل `agentId`، `leaseSeconds` و `availableApplicantIds` یک پرونده را اتمیک واگذار می‌کند. فهرست `availableApplicantIds` باید فقط شناسه پرونده‌هایی را شامل شود که فایل مدرک آن‌ها واقعاً روی همان رایانه Agent موجود است؛ این کنترل مانع واگذاری پرونده بدون پیوست محلی می‌شود.
 - Lease بین ۶۰ تا ۹۰۰ ثانیه محدود است و پرونده منقضی‌شده قابل واگذاری مجدد خواهد بود. فقط پرونده‌هایی که `form_data.document_ready=true` دارند Claim می‌شوند؛ این مقدار پس از پیوست فایل در دسکتاپ ثبت می‌شود.
 - POST /api/agent/renew با agentId و applicantId، Lease پرونده مالک را تمدید می‌کند.
 - PATCH /api/agent/applicants/{id} با agentId فقط توسط Agent مالک پذیرفته می‌شود.
