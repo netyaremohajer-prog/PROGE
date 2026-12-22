@@ -651,18 +651,31 @@ public partial class MainWindow : Window
             _activeCloudClaimId = idText;
             _store.ActiveCloudClaimId = idText;
             SaveStore();
-            for (var wait = 0; _syncing && wait < 50; wait++) await Task.Delay(100);
-            await SyncCloudAsync(false);
+            var documentKey = item.TryGetProperty("documentKey", out var documentKeyElement) ? documentKeyElement.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(documentKey)) throw new InvalidDataException("پرونده Claim شد اما شناسه مدرک خصوصی آن وجود ندارد.");
             var applicant = _store.Applicants.FirstOrDefault(x => x.Id == claimedId);
-            if (applicant is null || string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath))
+            if (applicant is null)
             {
-                if (applicant is not null) await MarkApplicantForReviewAsync(applicant, "مدرک پیوست‌شده از فضای ابری دریافت نشد؛ پرونده برای جلوگیری از ارسال ناقص متوقف شد.");
-                else await SetCloudClaimStatusAsync(claimedId, "خطا");
-                QueueStatus.Text = "پرونده دریافت شد اما فایل مدرک در این رایانه آماده نیست؛ مالکیت آزاد و پرونده برای بررسی علامت‌گذاری شد.";
-                return;
+                applicant = new Applicant { Id = claimedId };
+                _store.Applicants.Add(applicant);
             }
+            applicant.Name = item.GetProperty("fullName").GetString() ?? "";
+            applicant.City = item.GetProperty("city").GetString() ?? "مشهد";
+            applicant.NationalId = item.TryGetProperty("nationalId", out var nationalId) ? nationalId.GetString() ?? "" : "";
+            applicant.Phone = item.TryGetProperty("phone", out var phone) ? phone.GetString() ?? "" : "";
+            applicant.Note = item.TryGetProperty("notes", out var notes) ? notes.GetString() ?? "" : "";
+            applicant.FormData = item.TryGetProperty("formData", out var formDataElement)
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(formDataElement.GetRawText()) ?? new(StringComparer.OrdinalIgnoreCase)
+                : new(StringComparer.OrdinalIgnoreCase);
+            applicant.CloudDocumentKey = documentKey;
+            applicant.CloudDocumentUploadPending = false;
+            applicant.DocumentPath = await DownloadCloudDocumentAsync(claimedId);
+            if (!File.Exists(applicant.DocumentPath)) throw new FileNotFoundException("فایل مدرک Claim‌شده در پوشه محلی ایجاد نشد.");
+            applicant.FormData["document_ready"] = "true";
             applicant.Status = "در صف";
             applicant.NextAttemptAt = null;
+            if (item.TryGetProperty("createdAt", out var createdAt) && DateTimeOffset.TryParse(createdAt.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created))
+                applicant.CreatedAt = created;
             applicant.UpdatedAt = DateTimeOffset.UtcNow;
             SaveStore();
             Refresh();
