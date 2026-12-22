@@ -829,8 +829,7 @@ public partial class MainWindow : Window
             if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
             {
                 try { using var owner = Process.GetProcessById(processId); continue; }
-                catch (ArgumentException) { }
-                catch (InvalidOperationException) { }
+                catch { }
             }
             try { Directory.Delete(folder, recursive: true); } catch { }
         }
