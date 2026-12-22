@@ -82,6 +82,7 @@ public sealed class Store
     public List<string> DeletedApplicantIds { get; set; } = [];
     public string Schedule { get; set; } = "08:00";
     public string ScheduleZahedan { get; set; } = "08:00";
+    public bool ZahedanImmediate { get; set; } = true;
     public bool MonitoringEnabled { get; set; }
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
@@ -166,6 +167,7 @@ public partial class MainWindow : Window
         ReceiptGrid.ItemsSource = _visibleReceipts;
         ScheduleInput.Text = _store.Schedule;
         ScheduleZahedanInput.Text = _store.ScheduleZahedan;
+        ZahedanImmediateCheck.IsChecked = _store.ZahedanImmediate;
         RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         StartWithWindowsCheck.IsChecked = _store.StartWithWindows;
@@ -906,6 +908,7 @@ public partial class MainWindow : Window
 
     private bool IsCityScheduleDue(string city, DateTimeOffset iranNow)
     {
+        if (city == "زاهدان" && _store.ZahedanImmediate) return true;
         var raw = city == "زاهدان" ? _store.ScheduleZahedan : _store.Schedule;
         return TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var due) && iranNow.TimeOfDay >= due;
     }
@@ -1389,9 +1392,10 @@ public partial class MainWindow : Window
     private async void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         var clockPattern = new Regex(@"^(?:[01]\d|2[0-3]):[0-5]\d$", RegexOptions.CultureInvariant);
-        if (!clockPattern.IsMatch(ScheduleInput.Text.Trim()) || !clockPattern.IsMatch(ScheduleZahedanInput.Text.Trim()))
+        var zahedanImmediate = ZahedanImmediateCheck.IsChecked == true;
+        if (!clockPattern.IsMatch(ScheduleInput.Text.Trim()) || (!zahedanImmediate && !clockPattern.IsMatch(ScheduleZahedanInput.Text.Trim())))
         {
-            MessageBox.Show("ساعت شروع مشهد و زاهدان را جداگانه با قالب 24 ساعته HH:mm وارد کنید؛ نمونه: 08:00."); return;
+            MessageBox.Show("ساعت شروع مشهد و ساعت جایگزین زاهدان را با قالب 24 ساعته HH:mm وارد کنید؛ نمونه: 08:00."); return;
         }
         if (!int.TryParse(RetryInput.Text, out var minutes) || minutes is < 1 or > 60)
         {
@@ -1404,6 +1408,7 @@ public partial class MainWindow : Window
 
         _store.Schedule = ScheduleInput.Text.Trim();
         _store.ScheduleZahedan = ScheduleZahedanInput.Text.Trim();
+        _store.ZahedanImmediate = zahedanImmediate;
         _store.RetryMinutes = minutes;
         _store.AutoQueue = AutoQueueCheck.IsChecked == true;
         _store.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
@@ -1468,6 +1473,7 @@ public partial class MainWindow : Window
             {
                 mashhadTime = _store.Schedule,
                 zahedanTime = _store.ScheduleZahedan,
+                zahedanImmediate = _store.ZahedanImmediate ? "true" : "false",
                 retryMinutes = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture)
             });
             using var response = await Http.SendAsync(request);
@@ -1501,6 +1507,8 @@ public partial class MainWindow : Window
                 || remoteUpdated <= _store.SettingsUpdatedAt) return true;
             var mashhad = settings.GetProperty("mashhadTime").GetString() ?? "";
             var zahedan = settings.GetProperty("zahedanTime").GetString() ?? "";
+            var immediateText = settings.TryGetProperty("zahedanImmediate", out var immediateSetting) ? immediateSetting.GetString() ?? "true" : "true";
+            if (!bool.TryParse(immediateText, out var zahedanImmediate)) return false;
             var retryText = settings.GetProperty("retryMinutes").GetString() ?? "";
             var clockPattern = new Regex(@"^(?:[01]\d|2[0-3]):[0-5]\d$", RegexOptions.CultureInvariant);
             if (!clockPattern.IsMatch(mashhad) || !clockPattern.IsMatch(zahedan)
@@ -1508,10 +1516,12 @@ public partial class MainWindow : Window
                 || retry is < 1 or > 60) return false;
             _store.Schedule = mashhad;
             _store.ScheduleZahedan = zahedan;
+            _store.ZahedanImmediate = zahedanImmediate;
             _store.RetryMinutes = retry;
             _store.SettingsUpdatedAt = remoteUpdated;
             ScheduleInput.Text = mashhad;
             ScheduleZahedanInput.Text = zahedan;
+            ZahedanImmediateCheck.IsChecked = zahedanImmediate;
             RetryInput.Text = retry.ToString(CultureInfo.InvariantCulture);
             SaveStore();
             return true;
