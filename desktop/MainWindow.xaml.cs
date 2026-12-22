@@ -45,7 +45,14 @@ public sealed class CloudApplicant
     public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
+public sealed class CloudSyncResponse
+{
+    public List<CloudApplicant> Items { get; set; } = [];
+    public List<string> DeletedIds { get; set; } = [];
+    public bool HasMore { get; set; }
+    public int NextOffset { get; set; }
+}
+public sealed class CloudSettingsResponse { public Dictionary<string, string> Settings { get; set; } = new(StringComparer.OrdinalIgnoreCase); }
 
 public sealed class Store
 {
@@ -67,6 +74,7 @@ public partial class MainWindow : Window
     private string _agentToken = "";
     private Guid? _editingId;
     private bool _syncing;
+    private bool _settingsSyncing;
     private string? _activeCloudClaimId;
     private string _selectedDocumentPath = "";
     private readonly DispatcherTimer _localMonitorTimer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -90,8 +98,9 @@ public partial class MainWindow : Window
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
-        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
+        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); await SyncAgentSettingsAsync(false); };
         _agentTimer.Start();
+        if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncAgentSettingsAsync(false);
         _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
         _localMonitorTimer.Start();
         UpdateLocalBrowserMonitor();
@@ -551,6 +560,7 @@ public partial class MainWindow : Window
             AgentTokenInput.Clear();
         }
         SaveStore();
+        await SyncAgentSettingsAsync(true);
         await SendHeartbeatAsync();
         await SyncCloudAsync(true);
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -575,18 +585,33 @@ public partial class MainWindow : Window
                 Notes = a.Note, Status = CloudStatus(a.Status), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
-            using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
-            push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            push.Content = JsonContent.Create(new { items = payload, deletedIds = _store.DeletedApplicantIds.ToArray() });
-            using var pushed = await Http.SendAsync(push);
-            if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
-            _store.DeletedApplicantIds.Clear();
+            var deletedIds = _store.DeletedApplicantIds.ToArray();
+            for (var offset = 0; offset < Math.Max(1, payload.Count); offset += 2000)
+            {
+                var batch = payload.Skip(offset).Take(2000).ToList();
+                using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
+                push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+                push.Content = JsonContent.Create(new { items = batch, deletedIds = offset == 0 ? deletedIds : Array.Empty<string>() });
+                using var pushed = await Http.SendAsync(push);
+                if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
+                if (payload.Count == 0) break;
+            }
+            if (_store.DeletedApplicantIds.Count > 0) { _store.DeletedApplicantIds.Clear(); SaveStore(); }
 
-            using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync");
-            pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            using var pulled = await Http.SendAsync(pull);
-            if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
-            var cloud = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
+            var cloud = new CloudSyncResponse();
+            var pageOffset = 0;
+            do
+            {
+                using var pull = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/sync?offset=" + pageOffset.ToString(CultureInfo.InvariantCulture));
+                pull.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+                using var pulled = await Http.SendAsync(pull);
+                if (!pulled.IsSuccessStatusCode) throw new HttpRequestException($"دریافت اطلاعات ابری: {(int)pulled.StatusCode}");
+                var page = await pulled.Content.ReadFromJsonAsync<CloudSyncResponse>(options) ?? new CloudSyncResponse();
+                cloud.Items.AddRange(page.Items);
+                cloud.DeletedIds.AddRange(page.DeletedIds);
+                if (!page.HasMore) break;
+                pageOffset = page.NextOffset;
+            } while (true);
             var changed = false;
             var deleted = cloud.DeletedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (deleted.Count > 0) { var removed = _store.Applicants.RemoveAll(x => deleted.Contains(x.Id.ToString())); changed |= removed > 0; }
@@ -618,6 +643,42 @@ public partial class MainWindow : Window
         finally { _syncing = false; }
     }
 
+    private async Task SyncAgentSettingsAsync(bool push)
+    {
+        if (_settingsSyncing || string.IsNullOrWhiteSpace(_agentToken) || string.IsNullOrWhiteSpace(_store.WorkerUrl)) return;
+        _settingsSyncing = true;
+        try
+        {
+            if (push)
+            {
+                using var update = new HttpRequestMessage(HttpMethod.Put, _store.WorkerUrl + "/api/agent/settings");
+                update.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+                update.Content = JsonContent.Create(new { mashhadTime = _store.Schedule, retryMinutes = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture) });
+                using var saved = await Http.SendAsync(update);
+                if (!saved.IsSuccessStatusCode) throw new HttpRequestException($"ذخیره تنظیمات مشترک ناموفق بود: {(int)saved.StatusCode}");
+                return;
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/settings");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return;
+            var result = await response.Content.ReadFromJsonAsync<CloudSettingsResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (result?.Settings is null) return;
+            var changed = false;
+            if (result.Settings.TryGetValue("mashhadTime", out var schedule) && TimeSpan.TryParse(schedule, CultureInfo.InvariantCulture, out _) && _store.Schedule != schedule) { _store.Schedule = schedule; changed = true; }
+            if (result.Settings.TryGetValue("retryMinutes", out var retry) && int.TryParse(retry, out var minutes) && minutes is >= 1 and <= 60 && _store.RetryMinutes != minutes) { _store.RetryMinutes = minutes; changed = true; }
+            if (changed)
+            {
+                SaveStore();
+                ScheduleInput.Text = _store.Schedule;
+                RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        catch (Exception ex) { StatusText.Text = "● همگام‌سازی تنظیمات ناموفق بود: " + ex.Message; }
+        finally { _settingsSyncing = false; }
+    }
+
     private async Task SendHeartbeatAsync()
     {
         if (string.IsNullOrWhiteSpace(_store.WorkerUrl) || string.IsNullOrWhiteSpace(_agentToken))
@@ -636,7 +697,7 @@ public partial class MainWindow : Window
             };
             var payload = new
             {
-                id = "desktop-main",
+                id = _store.AgentId,
                 name = "PROGE Windows Agent",
                 status = "online",
                 details = new
