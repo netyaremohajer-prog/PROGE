@@ -1,6 +1,6 @@
 name: Windows build
 concurrency:
-  group: proge-windows-build-${{ github.ref }}
+  group: proge-windows-build-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 on:
   push:
