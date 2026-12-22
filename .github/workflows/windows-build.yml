@@ -4,7 +4,7 @@ concurrency:
   cancel-in-progress: true
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'fix/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,6 +36,8 @@ jobs:
           Remove-Item web/ui-check.mjs
       - name: Verify Worker page is synchronized with web/index.html
         run: node scripts/check-web-sync.mjs
+      - name: Verify PROGE safety invariants
+        run: node scripts/check-worker-safety.mjs
       - name: Restore
         run: dotnet restore desktop/PROGE.Desktop.csproj
       - name: Build
