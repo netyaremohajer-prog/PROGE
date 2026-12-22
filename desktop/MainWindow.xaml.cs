@@ -690,13 +690,13 @@ public partial class MainWindow : Window
                 ["duration_of_residence_abroad"] = Find("duration_of_residence_abroad", "residence_duration", "مدت اقامت خارج"),
                 ["last_return_date_to_afghanistan"] = Find("last_return_date_to_afghanistan", "last_return_date", "آخرین تاریخ ورود"),
                 ["current_residenced"] = Find("current_residenced", "current_residence", "محل سکونت فعلی"),
-                ["Number_of_children"] = Find("Number_of_children", "family_count", "تعداد اعضای خانواده"),
-                ["Ch_names"] = Find("Ch_names", "family_names", "نام اعضای خانواده"),
+                ["Number_of_children"] = Find("number_of_children", "family_count", "تعداد اعضای خانواده"),
+                ["Ch_names"] = Find("ch_names", "family_names", "نام اعضای خانواده"),
                 ["marital_status"] = Find("marital_status", "maritalstatus", "وضعیت تأهل"),
                 ["mother_tongue"] = Find("mother_tongue", "زبان مادری"), ["thumbprint"] = Find("thumbprint", "ethnicity", "قوم"),
                 ["phone_number"] = Find("phone_number", "شماره تماس", "تلفن"), ["email_address"] = Find("email_address", "email", "ایمیل"),
                 ["post_address"] = Find("post_address", "postal_address", "آدرس پستی"),
-                ["team_detail"] = Find("team_detail", "document_type", "نوع مدرک خارجی"),
+                ["team_detail"] = Find("team_detail", "team1_detail", "team2_detail", "team3_detail", "team4_detail", "team5_detail", "document_type", "نوع مدرک خارجی"),
                 ["foreign_document_number"] = Find("foreign_document_number", "foreign_number", "شماره مدرک خارجی")
             };
             var added = 0;
