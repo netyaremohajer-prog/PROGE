@@ -19,7 +19,9 @@ const claimEnd = worker.indexOf('if(p==="/api/agent/renew"', claimStart);
 assert(claimStart >= 0 && claimEnd > claimStart, "Atomic claim route not found.");
 const claimRoute = worker.slice(claimStart, claimEnd);
 assert(claimRoute.includes("applicant_documents"), "Cloud claim must require an uploaded R2 document.");
-assert(claimRoute.includes("status='نیازمند بررسی'") && !claimRoute.includes("status='در حال پردازش' AND lease_until IS NOT NULL"), "Expired/uncertain claims must move to manual review, not auto-retry.");
+assert(claimRoute.includes("status='نیازمند بررسی'"), "Expired claims must move to manual review.");
+const claimSelector = claimRoute.slice(claimRoute.indexOf("WHERE id=(SELECT"));
+assert(claimSelector.includes("status='در انتظار'") && !claimSelector.includes("status='در حال پردازش' AND lease_until IS NOT NULL"), "Expired/uncertain claims must not be auto-retried.");
 assert(syncRoute.includes('if(status==="در حال پردازش")status="نیازمند بررسی"'), "Unowned processing status must not be reintroduced by sync.");
 
 assert(worker.includes('if(p==="/api/agent/settings"&&req.method==="GET")'), "Agent settings GET route missing.");
