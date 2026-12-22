@@ -215,6 +215,7 @@ public partial class MainWindow : Window
         SaveStore();
         ClearEditor(keepMessage: true);
         Refresh();
+        ScheduleCloudSync();
     }
 
     private string SelectedCity() => (CityInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "مشهد";
@@ -244,6 +245,7 @@ public partial class MainWindow : Window
         SaveStore();
         ClearEditor();
         Refresh();
+        ScheduleCloudSync();
     }
 
     private void ClearEditor(bool keepMessage = false)
@@ -272,6 +274,7 @@ public partial class MainWindow : Window
         SaveStore();
         Refresh();
         QueueGrid.SelectedItem = _visibleQueue.FirstOrDefault(x => x.Id == a.Id) ?? _visibleQueue.FirstOrDefault();
+        ScheduleCloudSync();
     }
 
     private void Complete_Click(object sender, RoutedEventArgs e)
@@ -284,6 +287,7 @@ public partial class MainWindow : Window
         Refresh();
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
         QueueStatus.Text = _visibleQueue.Count == 0 ? "صف خالی است." : $"پرونده بعدی: {_visibleQueue[0].Name}";
+        ScheduleCloudSync();
     }
 
     private void RemoveQueue_Click(object sender, RoutedEventArgs e)
@@ -294,6 +298,7 @@ public partial class MainWindow : Window
         SaveStore();
         Refresh();
         if (_visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
+        ScheduleCloudSync();
     }
 
     private void Browser_Click(object sender, RoutedEventArgs e)
@@ -377,6 +382,8 @@ public partial class MainWindow : Window
         await SyncCloudAsync(true);
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
 
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await SyncCloudAsync(true);
 
@@ -523,6 +530,7 @@ public partial class MainWindow : Window
             }
             SaveStore();
             Refresh();
+            ScheduleCloudSync();
             FormMessage.Text = $"ورود فایل انجام شد؛ {added} پرونده جدید اضافه شد.";
         }
         catch (Exception ex) { MessageBox.Show($"ورود فایل ناموفق بود: {ex.Message}", "ورود CSV", MessageBoxButton.OK, MessageBoxImage.Warning); }
