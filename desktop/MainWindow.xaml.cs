@@ -786,7 +786,7 @@ public partial class MainWindow : Window
                 if (_submissionTriggered)
                 {
                     await ReleaseActiveCloudClaimAsync(failedId, "خطا");
-                    MarkApplicantForReview(failed, "پس از شروع ارسال، خطای داخلی/مرورگر رخ داد و نتیجه NSIA نامشخص است؛ برای جلوگیری از رزرو تکراری، ارسال خودکار تکرار نشد. جزئیات: " + ex.Message);
+                    await MarkApplicantForReviewAsync(failed, "پس از شروع ارسال، خطای داخلی/مرورگر رخ داد و نتیجه NSIA نامشخص است؛ برای جلوگیری از رزرو تکراری، ارسال خودکار تکرار نشد. جزئیات: " + ex.Message);
                 }
                 else
                 {
@@ -834,7 +834,7 @@ public partial class MainWindow : Window
                 // Never retry automatically, otherwise the same applicant could receive duplicate appointments.
                 await ReleaseActiveCloudClaimAsync(id, "خطا");
                 if (interrupted is not null)
-                    MarkApplicantForReview(interrupted, $"اتصال پس از ارسال فرم قطع شد و نتیجه NSIA نامشخص است؛ پیش از هر تلاش مجدد، سامانه را دستی بررسی کنید. خطای مرورگر: {e.WebErrorStatus}");
+                    await MarkApplicantForReviewAsync(interrupted, $"اتصال پس از ارسال فرم قطع شد و نتیجه NSIA نامشخص است؛ پیش از هر تلاش مجدد، سامانه را دستی بررسی کنید. خطای مرورگر: {e.WebErrorStatus}");
                 AutomationStatus.Text = "ارتباط پس از ارسال قطع شد؛ برای جلوگیری از نوبت تکراری، پرونده به بررسی انسانی منتقل شد و خودکار تکرار نمی‌شود.";
             }
             else
@@ -870,7 +870,7 @@ public partial class MainWindow : Window
             if (_activeAutomationApplicantId is Guid failedId && _store.Applicants.FirstOrDefault(x => x.Id == failedId) is { } failed)
             {
                 await ReleaseActiveCloudClaimAsync(failedId, "خطا");
-                MarkApplicantForReview(failed, "آماده‌سازی مرورگر/بارگذاری مدرک ناموفق بود: " + ex.Message);
+                await MarkApplicantForReviewAsync(failed, "آماده‌سازی مرورگر/بارگذاری مدرک ناموفق بود: " + ex.Message);
                 _activeAutomationApplicantId = null;
                 _preparedApplicantId = null;
                 _submissionTriggered = false;
@@ -918,7 +918,7 @@ public partial class MainWindow : Window
             var reason = response.TryGetProperty("error", out var error) ? error.GetString() ?? "فرم تکمیل نشد" : "فرم تکمیل نشد";
             _preparedApplicantId = null;
             CleanupDecryptedDocument();
-            MarkApplicantForReview(applicant, reason);
+            await MarkApplicantForReviewAsync(applicant, reason);
             _activeAutomationApplicantId = null;
             AutomationStatus.Text = $"پرونده «{applicant.Name}» برای بررسی انسانی کنار گذاشته شد: {reason}";
             return;
@@ -968,7 +968,7 @@ public partial class MainWindow : Window
         {
             _submissionTriggered = false;
             var reason = result.RootElement.TryGetProperty("error", out var errorNode) ? errorNode.GetString() ?? "فرم معتبر نیست." : "فرم معتبر نیست.";
-            MarkApplicantForReview(applicant, reason);
+            await MarkApplicantForReviewAsync(applicant, reason);
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
             AutomationStatus.Text = $"پرونده «{applicant.Name}» نیازمند اصلاح است: {reason}";
@@ -1088,7 +1088,7 @@ public partial class MainWindow : Window
                 || text.Contains("required", StringComparison.OrdinalIgnoreCase) || text.Contains("invalid", StringComparison.OrdinalIgnoreCase)))
         {
             _resultHandled = true;
-            MarkApplicantForReview(applicant, "پاسخ سامانه نیازمند بررسی: " + text[..Math.Min(text.Length, 500)]);
+            await MarkApplicantForReviewAsync(applicant, "پاسخ سامانه نیازمند بررسی: " + text[..Math.Min(text.Length, 500)]);
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
             AutomationStatus.Text = $"سامانه برای «{applicant.Name}» خطای اطلاعاتی برگرداند؛ یادداشت شد و پرونده بعدی در صف بررسی می‌شود.";
@@ -1220,7 +1220,7 @@ public partial class MainWindow : Window
         _resultHandled = true;
         CleanupDecryptedDocument();
         await ReleaseActiveCloudClaimAsync(applicant.Id, "خطا");
-        MarkApplicantForReview(applicant, "اپراتور مشکل اساسی/مدرک را گزارش کرد؛ پرونده از چرخه خودکار خارج شد.");
+        await MarkApplicantForReviewAsync(applicant, "اپراتور مشکل اساسی/مدرک را گزارش کرد؛ پرونده از چرخه خودکار خارج شد.");
         _activeAutomationApplicantId = null;
         _preparedApplicantId = null;
         _submissionTriggered = false;
