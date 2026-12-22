@@ -105,6 +105,7 @@
        <TextBlock Text="صف پردازش متوالی" FontSize="20" FontWeight="Bold"/>
        <TextBlock Text="ترتیب صف بر اساس زمان ثبت پرونده است. پس از تأیید موفقیت، پرونده بعدی انتخاب می‌شود." Foreground="#718096" TextWrapping="Wrap" Margin="0,8"/>
        <WrapPanel>
+        <Button Content="دریافت پرونده بعدی از صف ابری" Click="ClaimNextCloud_Click" Background="#2563EB" Foreground="White"/>
         <Button Content="ثبت موفق پرونده انتخاب‌شده" Click="Complete_Click" Background="#E5F4ED" Foreground="#16734C"/>
         <Button Content="توقف پرونده" Click="RemoveQueue_Click"/>
        </WrapPanel>
