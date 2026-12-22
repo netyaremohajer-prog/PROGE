@@ -68,6 +68,14 @@ public sealed class CloudSyncResponse
     public int? NextDeletedOffset { get; set; }
 }
 
+public sealed class BrowserWindowLayout
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; } = 960;
+    public int Height { get; set; } = 540;
+}
+
 public sealed class Store
 {
     public List<Applicant> Applicants { get; set; } = [];
@@ -79,6 +87,10 @@ public sealed class Store
     public bool AutoQueue { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
+    public BrowserWindowLayout EdgeWindow { get; set; } = new() { X = 0, Y = 0, Width = 960, Height = 540 };
+    public BrowserWindowLayout FirefoxWindow { get; set; } = new() { X = 960, Y = 0, Width = 960, Height = 540 };
+    public BrowserWindowLayout ChromeWindow { get; set; } = new() { X = 0, Y = 540, Width = 960, Height = 540 };
+    public BrowserWindowLayout OperaWindow { get; set; } = new() { X = 960, Y = 540, Width = 960, Height = 540 };
     public string AgentToken { get; set; } = "";
     public string AgentId { get; set; } = Guid.NewGuid().ToString("N");
     public string ActiveCloudClaimId { get; set; } = "";
@@ -124,6 +136,26 @@ public partial class MainWindow : Window
         _store.AgentId = string.IsNullOrWhiteSpace(_store.AgentId) ? Guid.NewGuid().ToString("N") : _store.AgentId;
         _activeCloudClaimId = string.IsNullOrWhiteSpace(_store.ActiveCloudClaimId) ? null : _store.ActiveCloudClaimId;
         _agentToken = _store.AgentToken ?? "";
+        _store.EdgeWindow ??= new() { X = 0, Y = 0, Width = 960, Height = 540 };
+        _store.FirefoxWindow ??= new() { X = 960, Y = 0, Width = 960, Height = 540 };
+        _store.ChromeWindow ??= new() { X = 0, Y = 540, Width = 960, Height = 540 };
+        _store.OperaWindow ??= new() { X = 960, Y = 540, Width = 960, Height = 540 };
+        EdgeXInput.Text = _store.EdgeWindow.X.ToString(CultureInfo.InvariantCulture);
+        EdgeYInput.Text = _store.EdgeWindow.Y.ToString(CultureInfo.InvariantCulture);
+        EdgeWInput.Text = _store.EdgeWindow.Width.ToString(CultureInfo.InvariantCulture);
+        EdgeHInput.Text = _store.EdgeWindow.Height.ToString(CultureInfo.InvariantCulture);
+        FirefoxXInput.Text = _store.FirefoxWindow.X.ToString(CultureInfo.InvariantCulture);
+        FirefoxYInput.Text = _store.FirefoxWindow.Y.ToString(CultureInfo.InvariantCulture);
+        FirefoxWInput.Text = _store.FirefoxWindow.Width.ToString(CultureInfo.InvariantCulture);
+        FirefoxHInput.Text = _store.FirefoxWindow.Height.ToString(CultureInfo.InvariantCulture);
+        ChromeXInput.Text = _store.ChromeWindow.X.ToString(CultureInfo.InvariantCulture);
+        ChromeYInput.Text = _store.ChromeWindow.Y.ToString(CultureInfo.InvariantCulture);
+        ChromeWInput.Text = _store.ChromeWindow.Width.ToString(CultureInfo.InvariantCulture);
+        ChromeHInput.Text = _store.ChromeWindow.Height.ToString(CultureInfo.InvariantCulture);
+        OperaXInput.Text = _store.OperaWindow.X.ToString(CultureInfo.InvariantCulture);
+        OperaYInput.Text = _store.OperaWindow.Y.ToString(CultureInfo.InvariantCulture);
+        OperaWInput.Text = _store.OperaWindow.Width.ToString(CultureInfo.InvariantCulture);
+        OperaHInput.Text = _store.OperaWindow.Height.ToString(CultureInfo.InvariantCulture);
         SaveStore();
         AgentTokenInput.Password = _agentToken;
         UpdateDocumentOptions();
@@ -1257,6 +1289,16 @@ public partial class MainWindow : Window
         catch (Exception ex) { BrowserStatus.Text = $"اجرای {browser} ناموفق بود: {ex.Message}"; }
     }
 
+    private async void ArrangeAllBrowsers_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var name in new[] { "msedge", "firefox", "chrome", "opera" })
+        {
+            if (Process.GetProcessesByName(name).Any(p => p.MainWindowHandle != IntPtr.Zero))
+                await ArrangeBrowserAsync(name);
+        }
+        BrowserStatus.Text = "چیدمان ذخیره‌شده برای مرورگرهای باز اعمال شد.";
+    }
+
     private async Task ArrangeBrowserAsync(string processName)
     {
         for (var attempt = 0; attempt < 12; attempt++)
@@ -1270,18 +1312,20 @@ public partial class MainWindow : Window
                     .ToList();
                 if (candidates.Count == 0) continue;
                 var handle = candidates[0].MainWindowHandle;
-                var width = GetSystemMetrics(0);
-                var height = GetSystemMetrics(1);
-                var halfW = Math.Max(400, width / 2);
-                var halfH = Math.Max(300, height / 2);
-                var slot = processName.ToLowerInvariant() switch
+                var width = Math.Max(320, GetSystemMetrics(0));
+                var height = Math.Max(240, GetSystemMetrics(1));
+                var layout = processName.ToLowerInvariant() switch
                 {
-                    "msedge" => (0, 0),
-                    "firefox" => (halfW, 0),
-                    "chrome" => (0, halfH),
-                    _ => (halfW, halfH)
+                    "msedge" => _store.EdgeWindow,
+                    "firefox" => _store.FirefoxWindow,
+                    "chrome" => _store.ChromeWindow,
+                    _ => _store.OperaWindow
                 };
-                SetWindowPos(handle, IntPtr.Zero, slot.Item1, slot.Item2, halfW, halfH, 0x0040);
+                var x = Math.Clamp(layout.X, 0, Math.Max(0, width - 320));
+                var y = Math.Clamp(layout.Y, 0, Math.Max(0, height - 240));
+                var w = Math.Clamp(layout.Width, 320, Math.Max(320, width - x));
+                var h = Math.Clamp(layout.Height, 240, Math.Max(240, height - y));
+                SetWindowPos(handle, IntPtr.Zero, x, y, w, h, 0x0040);
                 BrowserStatus.Text = $"پنجره {processName} در چیدمان مستقل صفحه قرار گرفت.";
                 return;
             }
@@ -1316,6 +1360,30 @@ public partial class MainWindow : Window
         _store.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         try { ApplyWindowsStartup(_store.StartWithWindows); }
         catch (Exception ex) { MessageBox.Show("تنظیم اجرای خودکار ویندوز انجام نشد: " + ex.Message); return; }
+        bool ReadLayout(TextBox xBox, TextBox yBox, TextBox wBox, TextBox hBox, out BrowserWindowLayout layout)
+        {
+            layout = new BrowserWindowLayout();
+            if (!int.TryParse(xBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var x)
+                || !int.TryParse(yBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var y)
+                || !int.TryParse(wBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var w)
+                || !int.TryParse(hBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var h)
+                || x is < 0 or > 10000 || y is < 0 or > 10000 || w is < 320 or > 10000 || h is < 240 or > 10000)
+                return false;
+            layout = new BrowserWindowLayout { X = x, Y = y, Width = w, Height = h };
+            return true;
+        }
+        if (!ReadLayout(EdgeXInput, EdgeYInput, EdgeWInput, EdgeHInput, out var edge)
+            || !ReadLayout(FirefoxXInput, FirefoxYInput, FirefoxWInput, FirefoxHInput, out var firefox)
+            || !ReadLayout(ChromeXInput, ChromeYInput, ChromeWInput, ChromeHInput, out var chrome)
+            || !ReadLayout(OperaXInput, OperaYInput, OperaWInput, OperaHInput, out var opera))
+        {
+            MessageBox.Show("مختصات X/Y باید بین صفر تا ۱۰۰۰۰ و ابعاد حداقل ۳۲۰×۲۴۰ و حداکثر ۱۰۰۰۰ باشند.");
+            return;
+        }
+        _store.EdgeWindow = edge;
+        _store.FirefoxWindow = firefox;
+        _store.ChromeWindow = chrome;
+        _store.OperaWindow = opera;
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
         _agentToken = AgentTokenInput.Password.Trim();
         _store.AgentToken = _agentToken;
