@@ -725,12 +725,6 @@ public partial class MainWindow : Window
         var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
         if (applicant is null) { _activeAutomationApplicantId = null; return; }
 
-        if (url.Contains("/appointment_success", StringComparison.OrdinalIgnoreCase))
-        {
-            await CompleteAppointmentSuccessAsync(applicant, text);
-            return;
-        }
-
         if (ContainsCapacityMessage(text))
         {
             _resultHandled = true;
@@ -743,6 +737,12 @@ public partial class MainWindow : Window
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
             AutomationStatus.Text = $"ظرفیت برای «{applicant.Name}» تکمیل بود؛ پرونده در صف ماند و در زمان مجاز بعدی دوباره بررسی می‌شود.";
+            return;
+        }
+
+        if (url.Contains("/appointment_success", StringComparison.OrdinalIgnoreCase))
+        {
+            await CompleteAppointmentSuccessAsync(applicant, text);
             return;
         }
 
