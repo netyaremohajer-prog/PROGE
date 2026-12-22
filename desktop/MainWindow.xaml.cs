@@ -175,7 +175,7 @@ public partial class MainWindow : Window
                     {
                         var encryptedPath = item.DocumentPath + ".dpapi";
                         var protectedBytes = ProtectedData.Protect(File.ReadAllBytes(item.DocumentPath), DocumentEntropy, DataProtectionScope.CurrentUser);
-                        await File.WriteAllBytesAsync(encryptedPath, protectedBytes);
+                        File.WriteAllBytes(encryptedPath, protectedBytes);
                         plaintextAttachments.Add(item.DocumentPath);
                         item.DocumentPath = encryptedPath;
                         needsEncryptionMigration = true;
