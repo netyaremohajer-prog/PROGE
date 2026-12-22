@@ -82,7 +82,7 @@
           <StackPanel Width="185" Margin="4"><TextBlock Text="نام پدر *" Foreground="#718096" FontSize="12"/><TextBox x:Name="FatherNameInput" ToolTip="نام پدر"/></StackPanel>
           <StackPanel Width="185" Margin="4"><TextBlock Text="نام پدربزرگ *" Foreground="#718096" FontSize="12"/><TextBox x:Name="GrandFatherNameInput" ToolTip="نام پدربزرگ"/></StackPanel>
           <StackPanel Width="185" Margin="4"><TextBlock Text="نام مادر *" Foreground="#718096" FontSize="12"/><TextBox x:Name="MotherNameInput" ToolTip="نام مادر"/></StackPanel>
-          <StackPanel Width="185" Margin="4"><TextBlock Text="تاریخ تولد * (YYYY/MM/DD)" Foreground="#718096" FontSize="12"/><TextBox x:Name="BirthDateInput" ToolTip="تاریخ تولد"/></StackPanel>
+          <StackPanel Width="185" Margin="4"><TextBlock Text="تاریخ تولد * (میلادی YYYY/MM/DD)" Foreground="#718096" FontSize="12"/><TextBox x:Name="BirthDateInput" ToolTip="تاریخ تولد"/></StackPanel>
           <StackPanel Width="185" Margin="4"><TextBlock Text="جنسیت *" Foreground="#718096" FontSize="12"/><ComboBox x:Name="GenderInput"><ComboBoxItem Content="انتخاب جنسیت"/><ComboBoxItem Content="Male"/><ComboBoxItem Content="Female"/></ComboBox></StackPanel>
           <StackPanel Width="185" Margin="4"><TextBlock Text="شغل *" Foreground="#718096" FontSize="12"/><ComboBox x:Name="OccupationInput"><ComboBoxItem Content="انتخاب شغل"/><ComboBoxItem Content="self-employed"/><ComboBoxItem Content="skilledworker"/><ComboBoxItem Content="Unemployed"/><ComboBoxItem Content="other"/></ComboBox></StackPanel>
           <StackPanel Width="185" Margin="4"><TextBlock Text="دین *" Foreground="#718096" FontSize="12"/><TextBox x:Name="ReligionInput"/></StackPanel>
