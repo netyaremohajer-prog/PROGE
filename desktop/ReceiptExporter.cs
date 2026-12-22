@@ -125,7 +125,7 @@ table{{width:100%;border-collapse:collapse;font-size:12px}}th,td{{border:1px sol
             DrawText(dc, "تاریخ تولید: " + DateTimeOffset.Now.ToString("yyyy/MM/dd HH:mm:ss"), 22, Brushes.Black, new Point(100, 2050), 1400, TextAlignment.Right);
             dc.DrawRectangle(blue, null, new Rect(0, 2150, width, 110));
             DrawText(dc, "دفتر خدماتی نوبت‌گیری تثبیت هویت ویژه", 43, Brushes.White, new Point(80, 2172), 1440, TextAlignment.Center);
-            dc.DrawRectangle(new Pen(purple, 5), Brushes.White, new Rect(55, 2020, 210, 115));
+            dc.DrawRectangle(Brushes.White, new Pen(purple, 5), new Rect(55, 2020, 210, 115));
             DrawText(dc, "نسخه داخلی\nPROGE", 24, purple, new Point(65, 2035), 190, TextAlignment.Center);
         }
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
