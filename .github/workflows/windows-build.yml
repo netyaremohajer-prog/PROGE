@@ -1,0 +1,42 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extract desktop starter
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "${{ github.workspace }}\IVSFAuto-starter.zip" -DestinationPath "${{ runner.temp }}\ivsfa-src" -Force
+          $projects = Get-ChildItem "${{ runner.temp }}\ivsfa-src" -Recurse -Filter *.csproj
+          if (-not $projects) { throw "No .csproj found inside IVSFAuto-starter.zip" }
+          $projects | ForEach-Object { Write-Host $_.FullName }
+          $projects | Select-Object -First 1 | ForEach-Object { $_.FullName } | Set-Content "${{ runner.temp }}\project-path.txt"
+      - name: Restore and build
+        shell: pwsh
+        run: |
+          $project = Get-Content "${{ runner.temp }}\project-path.txt"
+          dotnet restore $project
+          dotnet build $project --no-restore --configuration Release
+      - name: Publish Windows app
+        shell: pwsh
+        run: |
+          $project = Get-Content "${{ runner.temp }}\project-path.txt"
+          dotnet publish $project --configuration Release --runtime win-x64 --self-contained false -o "${{ github.workspace }}\artifacts\PROGE"
+      - name: Upload Windows build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PROGE-Windows-x64
+          path: artifacts/PROGE/
+          if-no-files-found: error
