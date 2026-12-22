@@ -12,6 +12,27 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw ".NET 10 SDK پیدا نشد. ابتدا SDK را نصب کنید: https://dotnet.microsoft.com/download/dotnet/10.0"
 }
 if (-not (Test-Path $project)) { throw "Desktop project not found: $project" }
+
+Write-Host "==> Validate XAML and Worker source" -ForegroundColor Cyan
+try {
+    [xml]$xamlDocument = Get-Content -LiteralPath (Join-Path $root "desktop\MainWindow.xaml") -Raw
+} catch {
+    throw "MainWindow.xaml is not valid XML: $($_.Exception.Message)"
+}
+$node = Get-Command node -ErrorAction SilentlyContinue
+if ($node) {
+    $workerSource = Join-Path $root "web\worker.js"
+    $workerCheck = Join-Path $env:TEMP ("proge-worker-" + [Guid]::NewGuid().ToString("N") + ".mjs")
+    try {
+        Copy-Item -LiteralPath $workerSource -Destination $workerCheck -Force
+        node --check $workerCheck
+        if ($LASTEXITCODE -ne 0) { throw "Cloudflare Worker JavaScript syntax check failed." }
+    } finally {
+        if (Test-Path $workerCheck) { Remove-Item $workerCheck -Force }
+    }
+} else {
+    Write-Host "Node.js not found; Worker syntax check skipped (desktop build continues)." -ForegroundColor Yellow
+}
 if ($Clean -and (Test-Path $out)) { Remove-Item $out -Recurse -Force }
 
 Write-Host "==> Restore" -ForegroundColor Cyan
