@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -389,13 +391,15 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "انتخاب فایل CSV خروجی Excel",
-            Filter = "CSV UTF-8 (*.csv)|*.csv|All files (*.*)|*.*",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx|CSV UTF-8 (*.csv)|*.csv|All files (*.*)|*.*",
             Multiselect = false
         };
         if (dialog.ShowDialog() != true) return;
         try
         {
-            var rows = ParseCsv(File.ReadAllText(dialog.FileName, Encoding.UTF8).TrimStart('\uFEFF'));
+            var rows = Path.GetExtension(dialog.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
+                ? ParseXlsx(dialog.FileName)
+                : ParseCsv(File.ReadAllText(dialog.FileName, Encoding.UTF8).TrimStart('\uFEFF'));
             if (rows.Count < 2) throw new InvalidDataException("فایل باید شامل سرستون و حداقل یک ردیف باشد.");
             var headers = rows[0].Select(x => x.Trim().ToLowerInvariant()).ToList();
             int Find(params string[] names) => headers.FindIndex(h => names.Contains(h));
@@ -429,8 +433,70 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show($"ورود فایل ناموفق بود: {ex.Message}", "ورود CSV", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    private static List<List<string>> ParseXlsx(string path)
+    {
+        XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        XNamespace packageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
+        using var archive = ZipFile.OpenRead(path);
+        XDocument Load(string entryName)
+        {
+            var entry = archive.GetEntry(entryName) ?? throw new InvalidDataException($"بخش {entryName} در فایل Excel پیدا نشد.");
+            using var stream = entry.Open();
+            return XDocument.Load(stream);
+        }
+        var workbook = Load("xl/workbook.xml");
+        var firstSheet = workbook.Root?.Element(main + "sheets")?.Elements(main + "sheet").FirstOrDefault()
+            ?? throw new InvalidDataException("کاربرگ خالی است.");
+        var relationId = (string?)firstSheet.Attribute(rel + "id") ?? throw new InvalidDataException("مسیر کاربرگ معتبر نیست.");
+        var relationships = Load("xl/_rels/workbook.xml.rels");
+        var target = (string?)relationships.Root?.Elements(packageRel + "Relationship")
+            .FirstOrDefault(x => (string?)x.Attribute("Id") == relationId)?.Attribute("Target")
+            ?? throw new InvalidDataException("فایل داده کاربرگ پیدا نشد.");
+        var sheetPath = target.StartsWith("/", StringComparison.Ordinal) ? target.TrimStart('/') : "xl/" + target.TrimStart('/');
+        var sheet = Load(sheetPath);
+        var shared = new List<string>();
+        var sharedEntry = archive.GetEntry("xl/sharedStrings.xml");
+        if (sharedEntry is not null)
+        {
+            using var stream = sharedEntry.Open();
+            var sharedDoc = XDocument.Load(stream);
+            shared = sharedDoc.Root?.Elements(main + "si")
+                .Select(si => string.Concat(si.Descendants(main + "t").Select(t => t.Value))).ToList() ?? [];
+        }
+        static int ColumnIndex(string reference)
+        {
+            var value = 0;
+            foreach (var ch in reference.TakeWhile(char.IsLetter)) value = value * 26 + char.ToUpperInvariant(ch) - 'A' + 1;
+            return Math.Max(0, value - 1);
+        }
+        var rows = new List<List<string>>();
+        foreach (var rowElement in sheet.Descendants(main + "row"))
+        {
+            var cells = new SortedDictionary<int, string>();
+            foreach (var cell in rowElement.Elements(main + "c"))
+            {
+                var reference = (string?)cell.Attribute("r") ?? "";
+                var index = ColumnIndex(reference);
+                var type = (string?)cell.Attribute("t") ?? "";
+                var value = cell.Element(main + "v")?.Value ?? "";
+                if (type == "s" && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sharedIndex) && sharedIndex >= 0 && sharedIndex < shared.Count)
+                    value = shared[sharedIndex];
+                else if (type == "inlineStr") value = string.Concat(cell.Descendants(main + "t").Select(t => t.Value));
+                cells[index] = value;
+            }
+            if (cells.Count == 0) continue;
+            var values = Enumerable.Repeat("", cells.Keys.Max() + 1).ToList();
+            foreach (var pair in cells) values[pair.Key] = pair.Value;
+            rows.Add(values);
+        }
+        return rows;
+    }
+
     private static List<List<string>> ParseCsv(string text)
     {
+        var firstLine = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        var delimiter = firstLine.Count(c => c == ',') >= firstLine.Count(c => c == ';') ? ',' : ';';
         var rows = new List<List<string>>();
         var row = new List<string>();
         var cell = new StringBuilder();
@@ -440,7 +506,7 @@ public partial class MainWindow : Window
             var ch = text[i];
             if (ch == '"' && quoted && i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
             else if (ch == '"') quoted = !quoted;
-            else if (ch == ',' && !quoted) { row.Add(cell.ToString()); cell.Clear(); }
+            else if (ch == delimiter && !quoted) { row.Add(cell.ToString()); cell.Clear(); }
             else if ((ch == '\r' || ch == '\n') && !quoted)
             {
                 if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
