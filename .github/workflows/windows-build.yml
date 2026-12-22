@@ -14,14 +14,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Extract desktop starter
+      - name: Extract and inspect desktop source
         shell: pwsh
         run: |
-          Expand-Archive -LiteralPath "${{ github.workspace }}\IVSFAuto-starter.zip" -DestinationPath "${{ runner.temp }}\ivsfa-src" -Force
-          $projects = Get-ChildItem "${{ runner.temp }}\ivsfa-src" -Recurse -Filter *.csproj
-          if (-not $projects) { throw "No .csproj found inside IVSFAuto-starter.zip" }
-          $projects | ForEach-Object { Write-Host $_.FullName }
-          $projects | Select-Object -First 1 | ForEach-Object { $_.FullName } | Set-Content "${{ runner.temp }}\project-path.txt"
+          $source = "${{ runner.temp }}\ivsfa-src"
+          Expand-Archive -LiteralPath "${{ github.workspace }}\IVSFAuto-starter.zip" -DestinationPath $source -Force
+          Get-ChildItem $source -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+          $project = Get-ChildItem $source -Recurse -Filter *.csproj | Select-Object -First 1
+          if (-not $project) {
+            throw "The repository ZIP has no .csproj. Upload the complete IVSFAuto source folder (including its .csproj) to the repository."
+          }
+          $project.FullName | Set-Content "${{ runner.temp }}\project-path.txt"
       - name: Restore and build
         shell: pwsh
         run: |
