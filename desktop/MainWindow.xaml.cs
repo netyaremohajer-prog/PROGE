@@ -906,7 +906,7 @@ public partial class MainWindow : Window
             if (next is null)
             {
                 var cloudCandidate = dueApplicants.FirstOrDefault(a => a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime));
-                if (string.IsNullOrWhiteSpace(_activeCloudClaimId) && cloudCandidate is not null)
+                if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && cloudCandidate is not null)
                     await ClaimNextCloudApplicantAsync(false, cloudCandidate.City);
                 AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز، Claim معتبر ابری یا پرونده محلی در صف.";
                 return;
