@@ -20,6 +20,7 @@ public sealed class Applicant
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string Phone { get; set; } = "";
+    public string NationalId { get; set; } = "";
     public string City { get; set; } = "مشهد";
     public string Note { get; set; } = "";
     public string Status { get; set; } = "جدید";
@@ -187,6 +188,7 @@ public partial class MainWindow : Window
             if (existing is null) { ClearEditor(); return; }
             existing.Name = name;
             existing.Phone = PhoneInput.Text.Trim();
+            existing.NationalId = NationalIdInput.Text.Trim();
             existing.City = SelectedCity();
             existing.Note = NoteInput.Text.Trim();
             existing.UpdatedAt = DateTimeOffset.UtcNow;
@@ -198,6 +200,7 @@ public partial class MainWindow : Window
             {
                 Name = name,
                 Phone = PhoneInput.Text.Trim(),
+                NationalId = NationalIdInput.Text.Trim(),
                 City = SelectedCity(),
                 Note = NoteInput.Text.Trim(),
                 CreatedAt = DateTimeOffset.UtcNow,
@@ -221,6 +224,7 @@ public partial class MainWindow : Window
         _editingId = a.Id;
         NameInput.Text = a.Name;
         PhoneInput.Text = a.Phone;
+        NationalIdInput.Text = a.NationalId;
         NoteInput.Text = a.Note;
         CityInput.SelectedIndex = a.City == "زاهدان" ? 1 : 0;
         SaveApplicantButton.Content = "ذخیره تغییرات";
@@ -243,6 +247,7 @@ public partial class MainWindow : Window
         _editingId = null;
         NameInput.Clear();
         PhoneInput.Clear();
+        NationalIdInput.Clear();
         NoteInput.Clear();
         CityInput.SelectedIndex = 0;
         SaveApplicantButton.Content = "ثبت متقاضی";
@@ -380,7 +385,7 @@ public partial class MainWindow : Window
             string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
             var payload = _store.Applicants.Select(a => new CloudApplicant
             {
-                Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone,
+                Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
                 Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime(),
                 UpdatedAt = a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()
             }).ToList();
@@ -407,7 +412,7 @@ public partial class MainWindow : Window
                     local = new Applicant { Id = id, CreatedAt = remote.CreatedAt == default ? DateTimeOffset.UtcNow : remote.CreatedAt };
                     _store.Applicants.Add(local);
                 }
-                local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone;
+                local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
                 local.Note = remote.Notes; local.Status = LocalStatus(remote.Status);
                 local.UpdatedAt = remoteUpdated == default ? DateTimeOffset.UtcNow : remoteUpdated;
                 changed = true;
@@ -484,6 +489,7 @@ public partial class MainWindow : Window
             var nameCol = Find("نام", "نام و نام خانوادگی", "name", "fullname", "fullname");
             if (nameCol < 0) throw new InvalidDataException("ستون نام یا fullName پیدا نشد.");
             var phoneCol = Find("تلفن", "شماره تماس", "phone");
+            var nationalIdCol = Find("کد ملی", "شناسه", "nationalid", "national_id");
             var cityCol = Find("شهر", "city");
             var noteCol = Find("یادداشت", "یادداشت پرونده", "notes", "note");
             var added = 0;
@@ -499,6 +505,7 @@ public partial class MainWindow : Window
                 {
                     Name = name,
                     Phone = phone,
+                    NationalId = Value(nationalIdCol),
                     City = city == "زاهدان" ? "زاهدان" : "مشهد",
                     Note = Value(noteCol),
                     CreatedAt = DateTimeOffset.UtcNow.AddTicks(added++),
@@ -606,9 +613,9 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "PROGE-applicants.csv", Filter = "CSV UTF-8 (*.csv)|*.csv" };
         if (dialog.ShowDialog() != true) return;
         static string Escape(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
+        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "کد ملی", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
         lines.AddRange(_store.Applicants.OrderBy(x => x.CreatedAt).Select(a =>
-            string.Join(",", new[] { a.Name, a.Phone, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
+            string.Join(",", new[] { a.Name, a.Phone, a.NationalId, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
         File.WriteAllText(dialog.FileName, "\uFEFF" + string.Join("\r\n", lines), new UTF8Encoding(true));
         FormMessage.Text = "خروجی CSV ذخیره شد.";
     }
