@@ -16,6 +16,7 @@
      <Button Content="♙   متقاضیان" Tag="Applicants" Click="Navigate_Click" Background="Transparent" Foreground="#D6E1EF"/>
      <Button Content="☷   صف نوبت" Tag="Queue" Click="Navigate_Click" Background="Transparent" Foreground="#D6E1EF"/>
      <Button Content="◉   پایش مرورگرها" Tag="Monitor" Click="Navigate_Click" Background="Transparent" Foreground="#D6E1EF"/>
+     <Button Content="▣   بایگانی رسیدها" Tag="Receipts" Click="Navigate_Click" Background="Transparent" Foreground="#D6E1EF"/>
      <Button Content="⚙   تنظیمات" Tag="Settings" Click="Navigate_Click" Background="Transparent" Foreground="#D6E1EF"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
@@ -170,6 +171,29 @@
        </Border>
       </StackPanel>
      </Border>
+    </Grid>
+    <Grid x:Name="Receipts" Visibility="Collapsed">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <Border Background="White" CornerRadius="12" Padding="18" Margin="5">
+      <StackPanel>
+       <TextBlock Text="بایگانی رسید متقاضیان" FontSize="20" FontWeight="Bold"/>
+       <TextBlock Text="برای هر متقاضی پوشه مستقل شامل رسید HTML، تصویر JPG، سربرگ SVG، اطلاعات JSON و مدرک پیوست‌شده نگهداری می‌شود. رسیدهای این بخش اسناد بایگانی داخلی PROGE هستند." Foreground="#718096" TextWrapping="Wrap" Margin="0,8,0,12"/>
+       <WrapPanel>
+        <Button Content="به‌روزرسانی فهرست" Click="RefreshReceipts_Click"/>
+        <Button Content="بازکردن پوشه رسید" Click="OpenReceiptFolder_Click" Background="#EEF2FF" Foreground="#3730A3"/>
+        <Button Content="مشاهده / چاپ HTML" Click="OpenReceiptHtml_Click" Background="#E5F4ED" Foreground="#16734C"/>
+       </WrapPanel>
+       <TextBlock x:Name="ReceiptStatus" Foreground="#52657D" Margin="8,8"/>
+      </StackPanel>
+     </Border>
+     <DataGrid x:Name="ReceiptGrid" Grid.Row="1" Margin="5" Background="White" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="نام متقاضی" Binding="{Binding Name}" Width="2*"/>
+       <DataGridTextColumn Header="شناسه پرونده" Binding="{Binding ApplicantId}" Width="2*"/>
+       <DataGridTextColumn Header="آخرین تغییر" Binding="{Binding ModifiedAt, StringFormat={}{0:yyyy/MM/dd HH:mm}}" Width="*"/>
+       <DataGridTextColumn Header="مسیر پوشه" Binding="{Binding Folder}" Width="4*"/>
+      </DataGrid.Columns>
+     </DataGrid>
     </Grid>
     <Grid x:Name="Settings" Visibility="Collapsed">
      <Border Background="White" CornerRadius="12" Padding="22" Margin="5">
