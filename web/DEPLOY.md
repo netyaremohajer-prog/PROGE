@@ -17,6 +17,16 @@
 - دیتابیس قدیمی: ابتدا migrations/0002_agent_and_settings.sql و سپس migrations/0003_atomic_queue_leases.sql و migrations/0004_sync_tombstones.sql را هرکدام فقط یک‌بار اجرا کنید.
 - پس از اجرای migrationها، Worker را Deploy کنید.
 
+## Deploy از پوشه اصلی مخزن
+پس از نصب Node.js، از ریشه مخزن اجرا کنید:
+
+```powershell
+npx wrangler@latest login
+npx wrangler@latest deploy --config web/wrangler.toml
+```
+
+فایل `web/wrangler.toml` اتصال D1 را تعریف می‌کند. Secretهای `APP_PASSWORD` و `AGENT_TOKEN` را در تنظیمات Worker نگه دارید؛ آن‌ها را در فایل پیکربندی یا Git قرار ندهید. اگر Secretها هنوز تنظیم نشده‌اند، در Cloudflare Dashboard > Workers > proge-web > Settings > Variables and Secrets تعریفشان کنید.
+
 ## آزمون سریع
 1. آدرس Worker را باز کنید و با APP_PASSWORD وارد شوید.
 2. یک پرونده آزمایشی با داده غیرواقعی بسازید.
