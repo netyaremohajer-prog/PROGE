@@ -78,6 +78,8 @@ public sealed class Store
     public bool StartWithWindows { get; set; }
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
     public string AgentToken { get; set; } = "";
+    public string AgentId { get; set; } = Guid.NewGuid().ToString("N");
+    public string ActiveCloudClaimId { get; set; } = "";
     public DateTimeOffset SettingsUpdatedAt { get; set; } = DateTimeOffset.MinValue;
     public bool SettingsSyncPending { get; set; }
 }
@@ -116,7 +118,10 @@ public partial class MainWindow : Window
         Closing += (_, _) => CleanupDecryptedDocument();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
+        _store.AgentId = string.IsNullOrWhiteSpace(_store.AgentId) ? Guid.NewGuid().ToString("N") : _store.AgentId;
+        _activeCloudClaimId = string.IsNullOrWhiteSpace(_store.ActiveCloudClaimId) ? null : _store.ActiveCloudClaimId;
         _agentToken = _store.AgentToken ?? "";
+        SaveStore();
         AgentTokenInput.Password = _agentToken;
         UpdateDocumentOptions();
         ApplicantsGrid.ItemsSource = _visibleApplicants;
@@ -132,12 +137,30 @@ public partial class MainWindow : Window
         RefreshReceiptList();
         _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
+        _ = RecoverActiveCloudClaimAsync();
         _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
         _automationTimer.Tick += AutomationTimer_Tick;
         _automationTimer.Start();
         _localMonitorTimer.Start();
         if (_store.MonitoringEnabled) _ = RestoreMonitoringAfterStartupAsync();
         UpdateLocalBrowserMonitor();
+    }
+
+    private async Task RecoverActiveCloudClaimAsync()
+    {
+        if (!Guid.TryParse(_activeCloudClaimId, out var id)) return;
+        var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
+        if (applicant is null || applicant.Status != "در صف")
+        {
+            if (applicant is not null)
+                await MarkApplicantForReviewAsync(applicant, "برنامه پس از راه‌اندازی مجدد وضعیت امن پرونده ابری را تشخیص نداد؛ نتیجه باید در سامانه NSIA بررسی شود.");
+            else
+                await SetCloudClaimStatusAsync(id, "خطا");
+            return;
+        }
+        await RenewActiveLeaseAsync();
+        if (_activeCloudClaimId is not null && (string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath)))
+            await MarkApplicantForReviewAsync(applicant, "فایل مدرک پرونده پس از راه‌اندازی مجدد در دسترس نیست.");
     }
 
     private async Task RestoreMonitoringAfterStartupAsync()
@@ -182,6 +205,8 @@ public partial class MainWindow : Window
             _store.ScheduleZahedan = string.IsNullOrWhiteSpace(_store.ScheduleZahedan) ? "08:00" : _store.ScheduleZahedan;
             _store.WorkerUrl = string.IsNullOrWhiteSpace(_store.WorkerUrl) ? "https://proge-web.proge-portal.workers.dev" : _store.WorkerUrl;
             _store.AgentToken ??= "";
+            _store.AgentId = string.IsNullOrWhiteSpace(_store.AgentId) ? Guid.NewGuid().ToString("N") : _store.AgentId;
+            _store.ActiveCloudClaimId ??= "";
             var plaintextAttachments = new List<string>();
             foreach (var item in _store.Applicants)
             {
@@ -549,7 +574,7 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", leaseSeconds = 180 });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180 });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
             using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
@@ -563,8 +588,23 @@ public partial class MainWindow : Window
             var idText = item.GetProperty("id").GetString() ?? "";
             if (!Guid.TryParse(idText, out var claimedId)) throw new InvalidDataException("شناسه پرونده ابری معتبر نیست.");
             _activeCloudClaimId = idText;
+            _store.ActiveCloudClaimId = idText;
+            SaveStore();
+            for (var wait = 0; _syncing && wait < 50; wait++) await Task.Delay(100);
             await SyncCloudAsync(false);
             var applicant = _store.Applicants.FirstOrDefault(x => x.Id == claimedId);
+            if (applicant is null || string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath))
+            {
+                if (applicant is not null) await MarkApplicantForReviewAsync(applicant, "مدرک پیوست‌شده از فضای ابری دریافت نشد؛ پرونده برای جلوگیری از ارسال ناقص متوقف شد.");
+                else await SetCloudClaimStatusAsync(claimedId, "خطا");
+                QueueStatus.Text = "پرونده دریافت شد اما فایل مدرک در این رایانه آماده نیست؛ مالکیت آزاد و پرونده برای بررسی علامت‌گذاری شد.";
+                return;
+            }
+            applicant.Status = "در صف";
+            applicant.NextAttemptAt = null;
+            applicant.UpdatedAt = DateTimeOffset.UtcNow;
+            SaveStore();
+            Refresh();
             if (applicant is not null)
             {
                 ShowPage("Queue");
@@ -576,8 +616,11 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (Guid.TryParse(_activeCloudClaimId, out var failedClaim)) await SetCloudClaimStatusAsync(failedClaim, "در انتظار");
             _activeCloudClaimId = null;
-            QueueStatus.Text = "خطا در دریافت پرونده ابری.";
+            _store.ActiveCloudClaimId = "";
+            SaveStore();
+            QueueStatus.Text = "خطا در دریافت پرونده ابری."
             if (showMessage) MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -594,10 +637,12 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Patch, _store.WorkerUrl + "/api/agent/applicants/" + id);
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", status });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, status });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"ثبت نتیجه در صف ابری ناموفق بود: {(int)response.StatusCode}");
             _activeCloudClaimId = null;
+            _store.ActiveCloudClaimId = "";
+            SaveStore();
             return true;
         }
         catch (Exception ex)
@@ -614,12 +659,16 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/renew");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", applicantId = id.ToString(), leaseSeconds = 180 });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, applicantId = id.ToString(), leaseSeconds = 180 });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 _activeCloudClaimId = null;
-                QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ برای جلوگیری از پردازش هم‌زمان، ادامه متوقف شد.";
+                _store.ActiveCloudClaimId = "";
+                var lost = _store.Applicants.FirstOrDefault(x => x.Id == id);
+                if (lost is not null) { lost.Status = "نیازمند بررسی"; AppendApplicantNote(lost, "Lease ابری منقضی شد؛ این Agent دیگر مجاز به ادامه پردازش نیست."); lost.UpdatedAt = DateTimeOffset.UtcNow; }
+                SaveStore(); Refresh();
+                QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ ادامه پردازش متوقف و پرونده نیازمند بررسی شد."
             }
         }
         catch { StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود"; }
@@ -645,7 +694,12 @@ public partial class MainWindow : Window
         SaveStore();
         ShowPage("Monitor");
         AutomationStatus.Text = "پایش فعال شد؛ پرونده‌ها فقط از زمان مجاز هر شهر و با یک نشست پردازش می‌شوند.";
-        try { await EnsureAutomationBrowserAsync(); }
+        try
+        {
+            await EnsureAutomationBrowserAsync();
+            if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && !_store.Applicants.Any(x => x.Status == "در صف"))
+                await ClaimNextCloudApplicantAsync(false);
+        }
         catch (Exception ex)
         {
             _store.MonitoringEnabled = false;
@@ -703,7 +757,7 @@ public partial class MainWindow : Window
             var missing = GetMissingNsiaFields(next);
             if (missing.Count > 0)
             {
-                MarkApplicantForReview(next, "اطلاعات یا مدرک ناقص: " + string.Join("، ", missing));
+                await MarkApplicantForReviewAsync(next, "اطلاعات یا مدرک ناقص: " + string.Join("، ", missing));
                 AutomationStatus.Text = $"پرونده «{next.Name}» ناقص بود؛ یادداشت شد و پرونده بعدی بررسی می‌شود.";
                 return;
             }
@@ -1003,7 +1057,6 @@ public partial class MainWindow : Window
             applicant.UpdatedAt = DateTimeOffset.UtcNow;
             SaveStore();
             Refresh();
-            await ReleaseActiveCloudClaimAsync(applicant.Id, "در انتظار");
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
             _submissionTriggered = false;
@@ -1126,6 +1179,8 @@ public partial class MainWindow : Window
             ? $"پرونده «{applicant.Name}» با شماره تأیید {confirmationNumber} تکمیل شد؛ پرونده بعدی بررسی می‌شود."
             : $"پرونده «{applicant.Name}» نیازمند بررسی پاسخ NSIA است؛ پرونده بعدی بررسی می‌شود.";
         ScheduleCloudSync();
+        if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && !_store.Applicants.Any(x => x.Status == "در صف"))
+            await ClaimNextCloudApplicantAsync(false);
     }
 
     private string GetReceiptFolderPath(Applicant applicant)
@@ -1138,8 +1193,10 @@ public partial class MainWindow : Window
         return Path.Combine(ReceiptRoot, safe + "_" + applicant.Id.ToString("N"));
     }
 
-    private void MarkApplicantForReview(Applicant applicant, string reason)
+    private async Task MarkApplicantForReviewAsync(Applicant applicant, string reason)
     {
+        if (Guid.TryParse(_activeCloudClaimId, out var claimed) && claimed == applicant.Id)
+            await ReleaseActiveCloudClaimAsync(applicant.Id, "خطا");
         applicant.Status = "نیازمند بررسی";
         applicant.NextAttemptAt = null;
         applicant.UpdatedAt = DateTimeOffset.UtcNow;
@@ -1279,7 +1336,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_agentToken)) return false;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, _store.WorkerUrl + "/api/settings");
+            using var request = new HttpRequestMessage(HttpMethod.Put, _store.WorkerUrl + "/api/agent/settings");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
             request.Content = JsonContent.Create(new
             {
@@ -1306,7 +1363,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_agentToken)) return false;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/settings");
+            using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/settings");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) return false;
@@ -1492,7 +1549,7 @@ public partial class MainWindow : Window
             };
             var payload = new
             {
-                id = "desktop-main",
+                id = _store.AgentId,
                 name = "PROGE Windows Agent",
                 status = "online",
                 details = new
