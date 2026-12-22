@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        CleanupStaleDecryptedDocuments();
         Closing += (_, _) => CleanupDecryptedDocument();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
@@ -815,6 +817,23 @@ public partial class MainWindow : Window
         if (nodeId <= 0) throw new InvalidDataException("فیلد بارگذاری مدرک در فرم پیدا نشد.");
         await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync(
             "DOM.setFileInputFiles", JsonSerializer.Serialize(new { nodeId, files = new[] { uploadPath } }));
+    }
+
+    private static void CleanupStaleDecryptedDocuments()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "PROGE");
+        if (!Directory.Exists(root)) return;
+        foreach (var folder in Directory.GetDirectories(root))
+        {
+            var name = Path.GetFileName(folder);
+            if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
+            {
+                try { using var owner = Process.GetProcessById(processId); continue; }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
+            try { Directory.Delete(folder, recursive: true); } catch { }
+        }
     }
 
     private void CleanupDecryptedDocument()
