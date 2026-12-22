@@ -78,6 +78,8 @@ public sealed class Store
     public bool StartWithWindows { get; set; }
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
     public string AgentToken { get; set; } = "";
+    public DateTimeOffset SettingsUpdatedAt { get; set; } = DateTimeOffset.MinValue;
+    public bool SettingsSyncPending { get; set; }
 }
 
 public partial class MainWindow : Window
@@ -1138,6 +1140,8 @@ public partial class MainWindow : Window
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
         _agentToken = AgentTokenInput.Password.Trim();
         _store.AgentToken = _agentToken;
+        _store.SettingsUpdatedAt = DateTimeOffset.UtcNow;
+        _store.SettingsSyncPending = !string.IsNullOrWhiteSpace(_agentToken);
         SaveStore();
         await SendHeartbeatAsync();
         await SyncCloudAsync(true);
@@ -1157,6 +1161,68 @@ public partial class MainWindow : Window
         key.SetValue(valueName, "\"" + executable + "\"");
     }
 
+    private async Task<bool> PushCloudSettingsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_agentToken)) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, _store.WorkerUrl + "/api/settings");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new
+            {
+                mashhadTime = _store.Schedule,
+                zahedanTime = _store.ScheduleZahedan,
+                retryMinutes = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture)
+            });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return false;
+            using var result = await response.Content.ReadFromJsonAsync<JsonDocument>();
+            if (result is not null && result.RootElement.TryGetProperty("updatedAt", out var stamp)
+                && DateTimeOffset.TryParse(stamp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated))
+                _store.SettingsUpdatedAt = updated;
+            else _store.SettingsUpdatedAt = DateTimeOffset.UtcNow;
+            _store.SettingsSyncPending = false;
+            SaveStore();
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private async Task<bool> PullCloudSettingsAsync(JsonSerializerOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(_agentToken)) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/settings");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return false;
+            using var result = await response.Content.ReadFromJsonAsync<JsonDocument>(options);
+            if (result is null || !result.RootElement.TryGetProperty("settings", out var settings)
+                || !settings.TryGetProperty("configured", out var configured) || !configured.GetBoolean()) return true;
+            if (!settings.TryGetProperty("updatedAt", out var stamp)
+                || !DateTimeOffset.TryParse(stamp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var remoteUpdated)
+                || remoteUpdated <= _store.SettingsUpdatedAt) return true;
+            var mashhad = settings.GetProperty("mashhadTime").GetString() ?? "";
+            var zahedan = settings.GetProperty("zahedanTime").GetString() ?? "";
+            var retryText = settings.GetProperty("retryMinutes").GetString() ?? "";
+            var clockPattern = new Regex(@"^(?:[01]\d|2[0-3]):[0-5]\d$", RegexOptions.CultureInvariant);
+            if (!clockPattern.IsMatch(mashhad) || !clockPattern.IsMatch(zahedan)
+                || !int.TryParse(retryText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var retry)
+                || retry is < 1 or > 60) return false;
+            _store.Schedule = mashhad;
+            _store.ScheduleZahedan = zahedan;
+            _store.RetryMinutes = retry;
+            _store.SettingsUpdatedAt = remoteUpdated;
+            ScheduleInput.Text = mashhad;
+            ScheduleZahedanInput.Text = zahedan;
+            RetryInput.Text = retry.ToString(CultureInfo.InvariantCulture);
+            SaveStore();
+            return true;
+        }
+        catch { return false; }
+    }
+
     private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
 
     private async void SyncNow_Click(object sender, RoutedEventArgs e) => await SyncCloudAsync(true);
@@ -1168,6 +1234,14 @@ public partial class MainWindow : Window
         try
         {
             var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            if (_store.SettingsSyncPending)
+            {
+                if (!await PushCloudSettingsAsync()) StatusText.Text = "● تنظیمات محلی ذخیره شد؛ همگام‌سازی تنظیمات ابری در انتظار اتصال است";
+            }
+            else
+            {
+                await PullCloudSettingsAsync(options);
+            }
             string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "نوبت ثبت شد" => "موفق", _ => s };
             string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
             var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
