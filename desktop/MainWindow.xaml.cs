@@ -135,12 +135,14 @@ public partial class MainWindow : Window
         try
         {
             var fileText = File.ReadAllText(_file);
+            var needsEncryptionMigration = true;
             using (var envelope = JsonDocument.Parse(fileText))
             {
                 if (envelope.RootElement.ValueKind == JsonValueKind.Object
                     && envelope.RootElement.TryGetProperty("Protected", out var protectedFlag)
                     && protectedFlag.ValueKind == JsonValueKind.True)
                 {
+                    needsEncryptionMigration = false;
                     var cipher = Convert.FromBase64String(envelope.RootElement.GetProperty("Payload").GetString() ?? "");
                     var plain = ProtectedData.Unprotect(cipher, Encoding.UTF8.GetBytes("PROGE:data.json:v1"), DataProtectionScope.CurrentUser);
                     fileText = Encoding.UTF8.GetString(plain);
@@ -163,6 +165,7 @@ public partial class MainWindow : Window
                     AppendApplicantNote(item, "برنامه هنگام ارسال/تأیید فرم بسته یا راه‌اندازی مجدد شد؛ نتیجه سامانه نامشخص است. برای جلوگیری از ثبت تکراری، پرونده به‌صورت خودکار ارسال مجدد نمی‌شود و ابتدا باید نتیجه در NSIA بررسی شود.");
                 }
             }
+            if (needsEncryptionMigration) SaveStore();
         }
         catch (Exception ex)
         {
