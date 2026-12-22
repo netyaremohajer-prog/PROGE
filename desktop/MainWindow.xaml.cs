@@ -535,6 +535,11 @@ public partial class MainWindow : Window
             MessageBox.Show("برای ارسال به صف ابری، ابتدا توکن Agent را در تنظیمات ذخیره کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (applicant.Status is "نوبت ثبت شد" or "در حال پردازش")
+        {
+            MessageBox.Show("پرونده موفق یا در حال پردازش را نمی‌توان دوباره به صف ابری فرستاد.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (applicant.City is not ("مشهد" or "زاهدان"))
         {
             MessageBox.Show("شهر نوبت باید مشهد یا زاهدان باشد.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
