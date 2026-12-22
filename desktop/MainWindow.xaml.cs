@@ -156,6 +156,7 @@ public partial class MainWindow : Window
             _store.Applicants ??= [];
             _store.DeletedApplicantIds ??= [];
             foreach (var item in _store.Applicants) item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
+            var plaintextAttachments = new List<string>();
             foreach (var item in _store.Applicants)
             {
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
@@ -167,8 +168,29 @@ public partial class MainWindow : Window
                     item.NextAttemptAt = null;
                     AppendApplicantNote(item, "برنامه هنگام ارسال/تأیید فرم بسته یا راه‌اندازی مجدد شد؛ نتیجه سامانه نامشخص است. برای جلوگیری از ثبت تکراری، پرونده به‌صورت خودکار ارسال مجدد نمی‌شود و ابتدا باید نتیجه در NSIA بررسی شود.");
                 }
+                if (!string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath)
+                    && !item.DocumentPath.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var encryptedPath = item.DocumentPath + ".dpapi";
+                        var protectedBytes = ProtectedData.Protect(File.ReadAllBytes(item.DocumentPath), DocumentEntropy, DataProtectionScope.CurrentUser);
+                        await File.WriteAllBytesAsync(encryptedPath, protectedBytes);
+                        plaintextAttachments.Add(item.DocumentPath);
+                        item.DocumentPath = encryptedPath;
+                        needsEncryptionMigration = true;
+                    }
+                    catch (Exception attachmentError)
+                    {
+                        AppendApplicantNote(item, "رمزگذاری خودکار فایل مدرک انجام نشد؛ فایل اصلی حفظ شد: " + attachmentError.Message);
+                    }
+                }
             }
             if (needsEncryptionMigration) SaveStore();
+            foreach (var oldPath in plaintextAttachments)
+            {
+                try { if (File.Exists(oldPath)) File.Delete(oldPath); } catch { }
+            }
         }
         catch (Exception ex)
         {
