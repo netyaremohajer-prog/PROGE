@@ -14,7 +14,8 @@ try {
 } catch (error) {
   throw new Error("Worker PAGE declaration is not valid JSON: " + error.message);
 }
-if (embedded !== html) {
+const normalizeLineEndings = (value) => value.replace(/\\r\\n/g, "\\n");
+if (normalizeLineEndings(embedded) !== normalizeLineEndings(html)) {
   throw new Error("web/index.html and the PAGE embedded in web/worker.js are out of sync.");
 }
 process.stdout.write("Web panel source and Worker PAGE are synchronized.\n");
