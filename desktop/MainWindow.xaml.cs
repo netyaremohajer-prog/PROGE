@@ -667,10 +667,14 @@ public partial class MainWindow : Window
             applicant.FormData = item.TryGetProperty("formData", out var formDataElement)
                 ? JsonSerializer.Deserialize<Dictionary<string, string>>(formDataElement.GetRawText()) ?? new(StringComparer.OrdinalIgnoreCase)
                 : new(StringComparer.OrdinalIgnoreCase);
-            applicant.CloudDocumentKey = documentKey;
-            applicant.CloudDocumentUploadPending = false;
-            applicant.DocumentPath = await DownloadCloudDocumentAsync(claimedId);
-            if (!File.Exists(applicant.DocumentPath)) throw new FileNotFoundException("فایل مدرک Claim‌شده در پوشه محلی ایجاد نشد.");
+            var keepPendingLocalDocument = applicant.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(applicant.DocumentPath) && File.Exists(applicant.DocumentPath);
+            if (!keepPendingLocalDocument)
+            {
+                applicant.DocumentPath = await DownloadCloudDocumentAsync(claimedId);
+                if (!File.Exists(applicant.DocumentPath)) throw new FileNotFoundException("فایل مدرک Claim‌شده در پوشه محلی ایجاد نشد.");
+                applicant.CloudDocumentKey = documentKey;
+                applicant.CloudDocumentUploadPending = false;
+            }
             applicant.FormData["document_ready"] = "true";
             applicant.Status = "در صف";
             applicant.NextAttemptAt = null;
