@@ -36,6 +36,8 @@ assert(!desktop.includes('"desktop-main"'), "A fixed shared Agent ID must not re
 assert(desktop.includes("ActiveCloudClaimId") && desktop.includes("RecoverActiveCloudClaimAsync"), "Cloud claim recovery must persist across restarts.");
 assert(desktop.includes("CloudDocumentUploadPending") && desktop.includes("UploadCloudDocumentAsync"), "Local attachments must be queued for private cloud upload.");
 assert(desktop.includes("/api/agent/settings"), "Desktop settings must use Agent-authenticated endpoints.");
+assert(desktop.includes("ZahedanImmediate") && desktop.includes("IsCityScheduleDue"), "Immediate Zahedan scheduling must be wired into the local scheduler.");
+assert(panel.includes('name="zahedanImmediate"') && worker.includes("zahedanImmediate"), "Immediate Zahedan setting must be shared through the web panel and Worker API.");
 
 for (const field of ["surname","fathers_name","grandfathers_name","mothers_name","date_of_birth","gender","occupation","religion","country","province","city","duration_of_residence_abroad","last_return_date_to_afghanistan","current_residenced","marital_status","mother_tongue","thumbprint","post_address","team_detail","foreign_document_number"]) {
   assert(panel.includes('required data-nsia="' + field + '"'), "Required NSIA field missing: " + field);
