@@ -114,6 +114,7 @@
         <Button Content="ویرایش انتخاب‌شده" Click="EditApplicant_Click"/>
         <Button Content="حذف انتخاب‌شده" Click="DeleteApplicant_Click" Background="#FFF0EF" Foreground="#B42318"/>
         <Button Content="افزودن به صف" Click="Enqueue_Click" Background="#E5F4ED" Foreground="#16734C"/>
+        <Button Content="ذخیره رسید و ساخت پوشه" Click="SaveReceipt_Click" Background="#EEF2FF" Foreground="#3730A3"/>
        </StackPanel>
        <DataGrid x:Name="ApplicantsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" Background="White" BorderThickness="0" GridLinesVisibility="Horizontal">
         <DataGrid.Columns>
