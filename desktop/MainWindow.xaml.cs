@@ -1393,7 +1393,7 @@ public partial class MainWindow : Window
     {
         var clockPattern = new Regex(@"^(?:[01]\d|2[0-3]):[0-5]\d$", RegexOptions.CultureInvariant);
         var zahedanImmediate = ZahedanImmediateCheck.IsChecked == true;
-        if (!clockPattern.IsMatch(ScheduleInput.Text.Trim()) || (!zahedanImmediate && !clockPattern.IsMatch(ScheduleZahedanInput.Text.Trim())))
+        if (!clockPattern.IsMatch(ScheduleInput.Text.Trim()) || !clockPattern.IsMatch(ScheduleZahedanInput.Text.Trim()))
         {
             MessageBox.Show("ساعت شروع مشهد و ساعت جایگزین زاهدان را با قالب 24 ساعته HH:mm وارد کنید؛ نمونه: 08:00."); return;
         }
