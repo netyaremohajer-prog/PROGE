@@ -855,19 +855,20 @@ public partial class MainWindow : Window
 
     private async void StartMonitoring_Click(object sender, RoutedEventArgs e)
     {
-        _store.MonitoringEnabled = true;
-        SaveStore();
-        ShowPage("Monitor");
-        AutomationStatus.Text = "پایش فعال شد؛ پرونده‌ها فقط از زمان مجاز هر شهر و با یک نشست پردازش می‌شوند.";
         try
         {
             await EnsureAutomationBrowserAsync();
+            if (!string.IsNullOrWhiteSpace(_agentToken)) await SyncCloudAsync(false);
+            _store.MonitoringEnabled = true;
+            SaveStore();
+            ShowPage("Monitor");
+            AutomationStatus.Text = "پایش فعال شد؛ زاهدان فوری و مشهد طبق ساعت مجاز پردازش می‌شوند.";
         }
         catch (Exception ex)
         {
             _store.MonitoringEnabled = false;
             SaveStore();
-            AutomationStatus.Text = "راه‌اندازی مرورگر داخلی ناموفق بود؛ پایش برای جلوگیری از پردازش ناقص متوقف شد: " + ex.Message;
+            AutomationStatus.Text = "راه‌اندازی مرورگر یا همگام‌سازی اولیه ناموفق بود؛ پایش برای جلوگیری از پردازش ناقص متوقف شد: " + ex.Message;
         }
     }
 
