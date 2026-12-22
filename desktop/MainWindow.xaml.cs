@@ -756,8 +756,9 @@ public partial class MainWindow : Window
             if (typeof showSubOptions === 'function') showSubOptions();
             const detail = d.team === 'team2' ? 'team2_detail' : 'team3_detail';
             set(detail, 'foreign');
-            const btn = document.getElementById('submitAppointment');
-            if (!btn) return JSON.stringify({{ok:false,error:'دکمه ادامه فرم پیدا نشد'}});
+            const btn = document.getElementById('submitAppointment')
+                || document.querySelector('.appointment-form button[type="submit"], .appointment-form input[type="submit"]');
+            if (!btn) return JSON.stringify({{ok:false,error:'دکمه ارسال فرم در صفحه NSIA پیدا نشد'}});
             if (!document.querySelector('.appointment-form')?.reportValidity())
                 return JSON.stringify({{ok:false,error:'اعتبارسنجی فرم با اطلاعات فعلی ناموفق است'}});
             btn.click();
