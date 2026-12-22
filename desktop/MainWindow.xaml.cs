@@ -30,6 +30,14 @@ public sealed class Applicant
     public string DocumentPath { get; set; } = "";
 }
 
+public sealed class ReceiptArchiveEntry
+{
+    public string Name { get; set; } = "";
+    public string ApplicantId { get; set; } = "";
+    public string Folder { get; set; } = "";
+    public DateTime ModifiedAt { get; set; }
+}
+
 public sealed class CloudApplicant
 {
     public string Id { get; set; } = "";
@@ -71,6 +79,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
     private readonly ObservableCollection<Applicant> _visibleQueue = [];
+    private readonly ObservableCollection<ReceiptArchiveEntry> _visibleReceipts = [];
+    private string ReceiptRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PROGE", "Receipts");
 
     public MainWindow()
     {
@@ -80,11 +90,13 @@ public partial class MainWindow : Window
         UpdateDocumentOptions();
         ApplicantsGrid.ItemsSource = _visibleApplicants;
         QueueGrid.ItemsSource = _visibleQueue;
+        ReceiptGrid.ItemsSource = _visibleReceipts;
         ScheduleInput.Text = _store.Schedule;
         RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
+        RefreshReceiptList();
         _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
         _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
@@ -165,6 +177,7 @@ public partial class MainWindow : Window
         Applicants.Visibility = page == "Applicants" ? Visibility.Visible : Visibility.Collapsed;
         Queue.Visibility = page == "Queue" ? Visibility.Visible : Visibility.Collapsed;
         Monitor.Visibility = page == "Monitor" ? Visibility.Visible : Visibility.Collapsed;
+        Receipts.Visibility = page == "Receipts" ? Visibility.Visible : Visibility.Collapsed;
         Settings.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = page switch
         {
@@ -172,6 +185,7 @@ public partial class MainWindow : Window
             "Applicants" => "مدیریت متقاضیان",
             "Queue" => "صف نوبت",
             "Monitor" => "پایش مرورگرها",
+            "Receipts" => "بایگانی رسیدها",
             _ => "تنظیمات"
         };
     }
@@ -254,6 +268,69 @@ public partial class MainWindow : Window
         ShowPage("Applicants");
     }
 
+    private void RefreshReceipts_Click(object sender, RoutedEventArgs e) => RefreshReceiptList();
+
+    private void RefreshReceiptList()
+    {
+        try
+        {
+            Directory.CreateDirectory(ReceiptRoot);
+            _visibleReceipts.Clear();
+            foreach (var folder in Directory.EnumerateDirectories(ReceiptRoot)
+                         .OrderByDescending(Directory.GetLastWriteTime))
+            {
+                var name = Path.GetFileName(folder);
+                var applicantId = "";
+                var displayName = name;
+                var jsonPath = Path.Combine(folder, "applicant.json");
+                if (File.Exists(jsonPath))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+                        var root = doc.RootElement;
+                        if (root.TryGetProperty("Name", out var n)) displayName = n.GetString() ?? displayName;
+                        if (root.TryGetProperty("Id", out var id)) applicantId = id.ToString();
+                    }
+                    catch { /* Keep the folder visible even if its metadata is damaged. */ }
+                }
+                _visibleReceipts.Add(new ReceiptArchiveEntry
+                {
+                    Name = displayName, ApplicantId = applicantId, Folder = folder,
+                    ModifiedAt = Directory.GetLastWriteTime(folder)
+                });
+            }
+            ReceiptStatus.Text = $"{_visibleReceipts.Count:N0} پرونده رسید در بایگانی محلی";
+        }
+        catch (Exception ex) { ReceiptStatus.Text = "خواندن بایگانی ناموفق بود: " + ex.Message; }
+    }
+
+    private void OpenReceiptFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReceiptGrid.SelectedItem is not ReceiptArchiveEntry item)
+        {
+            MessageBox.Show("ابتدا یک رسید را از فهرست انتخاب کنید.");
+            return;
+        }
+        Process.Start(new ProcessStartInfo("explorer.exe", item.Folder) { UseShellExecute = true });
+    }
+
+    private void OpenReceiptHtml_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReceiptGrid.SelectedItem is not ReceiptArchiveEntry item)
+        {
+            MessageBox.Show("ابتدا یک رسید را از فهرست انتخاب کنید.");
+            return;
+        }
+        var html = Path.Combine(item.Folder, "receipt.html");
+        if (!File.Exists(html))
+        {
+            MessageBox.Show("فایل HTML رسید در این پوشه وجود ندارد.", "بایگانی رسید", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        Process.Start(new ProcessStartInfo(html) { UseShellExecute = true });
+    }
+
     private void SaveReceipt_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedApplicant is not { } applicant)
@@ -264,8 +341,8 @@ public partial class MainWindow : Window
 
         try
         {
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PROGE", "Receipts");
-            var folder = ReceiptExporter.Export(applicant, root);
+            var folder = ReceiptExporter.Export(applicant, ReceiptRoot);
+            RefreshReceiptList();
             FormMessage.Text = "پوشه رسید متقاضی ساخته شد: " + folder;
             var open = MessageBox.Show(
                 $"پرونده رسید ساخته شد.\n\n{folder}\n\nپوشه باز شود؟\nمحتویات: receipt.html، receipt.jpg، letterhead.svg، applicant.json و کپی مدرک (در صورت وجود).\n\nاین رسید داخلی PROGE است و تأییدیه رسمی نوبت محسوب نمی‌شود.",
