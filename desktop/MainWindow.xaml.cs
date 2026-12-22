@@ -1296,21 +1296,38 @@ public partial class MainWindow : Window
                 if (!Guid.TryParse(remote.Id, out var id)) continue;
                 var local = _store.Applicants.FirstOrDefault(x => x.Id == id);
                 var remoteUpdated = DateTimeOffset.TryParse(remote.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedUpdated) ? parsedUpdated : DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreatedForUpdate) ? parsedCreatedForUpdate : DateTimeOffset.UtcNow;
-                if (local is not null && local.UpdatedAt >= remoteUpdated) continue;
                 if (local is null)
                 {
                     local = new Applicant { Id = id, CreatedAt = DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreated) ? parsedCreated : DateTimeOffset.UtcNow };
                     _store.Applicants.Add(local);
                 }
+                var remoteIsNewer = local.UpdatedAt < remoteUpdated;
+                if (remoteIsNewer)
+                {
+                    local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
+                    local.Note = remote.Notes; local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
+                    local.UpdatedAt = remoteUpdated;
+                    changed = true;
+                }
+                // A document upload changes applicant_documents, not applicants.updated_at.
+                // Therefore it must be downloaded even when the applicant record itself is unchanged.
                 if (!string.IsNullOrWhiteSpace(remote.DocumentKey) && (string.IsNullOrWhiteSpace(local.DocumentPath) || !File.Exists(local.DocumentPath)))
                 {
-                    try { local.DocumentPath = await DownloadCloudDocumentAsync(id); }
-                    catch (Exception documentError) { StatusText.Text = "● دریافت مدرک ابری ناموفق؛ پرونده تا دریافت مدرک وارد صف نمی‌شود: " + documentError.Message; }
+                    try
+                    {
+                        local.DocumentPath = await DownloadCloudDocumentAsync(id);
+                        local.FormData ??= new(StringComparer.OrdinalIgnoreCase);
+                        local.FormData["document_ready"] = "true";
+                        local.UpdatedAt = DateTimeOffset.UtcNow;
+                        changed = true;
+                    }
+                    catch (Exception documentError)
+                    {
+                        local.FormData ??= new(StringComparer.OrdinalIgnoreCase);
+                        local.FormData["document_ready"] = "false";
+                        StatusText.Text = "● دریافت مدرک ابری ناموفق؛ پرونده تا دریافت مدرک وارد صف نمی‌شود: " + documentError.Message;
+                    }
                 }
-                local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
-                local.Note = remote.Notes; local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
-                local.UpdatedAt = remoteUpdated;
-                changed = true;
             }
             if (changed) { SaveStore(); Refresh(); }
             StatusText.Text = $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
