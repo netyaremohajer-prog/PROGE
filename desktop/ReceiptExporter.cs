@@ -179,7 +179,10 @@ public static class ReceiptExporter
             var tracking = a.Id.ToString("N")[..12].ToUpperInvariant();
             var confirmation = get("nsia_confirmation_number");
             var confirmed = a.Status == "نوبت ثبت شد" && !string.IsNullOrWhiteSpace(confirmation);
-            DrawText(dc, $"قابل پیگیری\nاز سامانه\n{(confirmed ? "تأیید شده" : "تأیید نشده")}", 21, Brushes.White, new Point(35, 48), 140, TextAlignment.Center);
+            DrawText(dc, "قابل پیگیری\nاز سامانه", 21, Brushes.White, new Point(35, 45), 140, TextAlignment.Center);
+            DrawText(dc, confirmed ? "تأیید شده" : "تأیید نشده", 21,
+                confirmed ? new SolidColorBrush(Color.FromRgb(24, 163, 74)) : Brushes.White,
+                new Point(35, 112), 140, TextAlignment.Center);
             DrawText(dc, "برگه تأیید نوبت", 48, Brushes.Black, new Point(730, 35), 590, TextAlignment.Center);
             DrawText(dc, $"{(confirmed ? "شماره پیگیری NSIA: " + confirmation : "شناسه پرونده PROGE: " + tracking)}\nبه نام متقاضی: {a.Name}{(confirmed ? " | نوبت ثبت شد" : " | تأیید رسمی ثبت نشده")}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(235, 235, 235)), 2), new Point(70, 260), new Point(1978, 260));
@@ -234,8 +237,8 @@ public static class ReceiptExporter
         var tracking = applicant.Id.ToString("N")[..12].ToUpperInvariant();
         var confirmation = get("nsia_confirmation_number");
         var confirmed = applicant.Status == "نوبت ثبت شد" && !string.IsNullOrWhiteSpace(confirmation);
-        var firstLine = confirmed ? "شماره پیگیری NSIA: " + WebUtility.HtmlEncode(confirmation) : "شناسه پرونده PROGE: " + tracking;
-        var secondLine = confirmed ? "به نام متقاضی: " + WebUtility.HtmlEncode(applicant.Name) + " | نوبت ثبت شد" : "به نام متقاضی: " + WebUtility.HtmlEncode(applicant.Name) + " | تأیید رسمی ثبت نشده";
+        var firstLine = confirmed ? "شماره پیگیری NSIA: " + confirmation : "شناسه پرونده PROGE: " + tracking;
+        var secondLine = confirmed ? "به نام متقاضی: " + applicant.Name + " | نوبت ثبت شد" : "به نام متقاضی: " + applicant.Name + " | تأیید رسمی ثبت نشده";
         var approval = confirmed ? "تأیید شده" : "تأیید نشده";
         return $@"<svg xmlns=""http://www.w3.org/2000/svg"" width=""2048"" height=""1443"" viewBox=""0 0 2048 1443"">
 <rect width=""2048"" height=""1443"" fill=""white""/>
