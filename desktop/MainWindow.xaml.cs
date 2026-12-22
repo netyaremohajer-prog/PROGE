@@ -106,6 +106,8 @@ public partial class MainWindow : Window
     private string _agentToken = "";
     private Guid? _editingId;
     private bool _syncing;
+    private bool _claimingCloud;
+    private bool _agentTickRunning;
     private string? _activeCloudClaimId;
     private string _selectedDocumentPath = "";
     private bool _selectedDocumentChanged;
@@ -172,12 +174,18 @@ public partial class MainWindow : Window
         RefreshReceiptList();
         _agentTimer.Tick += async (_, _) =>
         {
-            await SendHeartbeatAsync();
-            await RenewActiveLeaseAsync();
-            await SyncCloudAsync(false);
-            if (_store.MonitoringEnabled && _store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId)
-                && !_store.Applicants.Any(a => a.Status == "در صف"))
-                await ClaimNextCloudApplicantAsync(false);
+            if (_agentTickRunning) return;
+            _agentTickRunning = true;
+            try
+            {
+                await SendHeartbeatAsync();
+                await RenewActiveLeaseAsync();
+                await SyncCloudAsync(false);
+                if (_store.MonitoringEnabled && _store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId)
+                    && !_claimingCloud && !_store.Applicants.Any(a => a.Status == "در صف"))
+                    await ClaimNextCloudApplicantAsync(false);
+            }
+            finally { _agentTickRunning = false; }
         };
         _agentTimer.Start();
         _ = RecoverActiveCloudClaimAsync();
@@ -619,6 +627,8 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_agentToken)) { if (showMessage) MessageBox.Show("ابتدا توکن Agent را در تنظیمات وارد و ذخیره کنید."); return; }
         if (!string.IsNullOrWhiteSpace(_activeCloudClaimId)) { if (showMessage) MessageBox.Show("یک پرونده ابری در حال پردازش است."); return; }
+        if (_claimingCloud) return;
+        _claimingCloud = true;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
@@ -665,13 +675,22 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (Guid.TryParse(_activeCloudClaimId, out var failedClaim)) await SetCloudClaimStatusAsync(failedClaim, "در انتظار");
+            if (Guid.TryParse(_activeCloudClaimId, out var failedClaim))
+            {
+                if (!await SetCloudClaimStatusAsync(failedClaim, "در انتظار"))
+                {
+                    QueueStatus.Text = "خطای دریافت رخ داد و آزادسازی Lease تأیید نشد؛ مالکیت تا تعیین تکلیف حفظ می‌شود.";
+                    if (showMessage) MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
             _activeCloudClaimId = null;
             _store.ActiveCloudClaimId = "";
             SaveStore();
-            QueueStatus.Text = "خطا در دریافت پرونده ابری."
+            QueueStatus.Text = "خطا در دریافت پرونده ابری.";
             if (showMessage) MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        finally { _claimingCloud = false; }
     }
 
     private async Task ReleaseActiveCloudClaimAsync(Guid id, string status)
