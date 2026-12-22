@@ -53,6 +53,7 @@ public sealed class CloudApplicant
     public string Status { get; set; } = "جدید";
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
+    public string DocumentKey { get; set; } = "";
     public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -1052,6 +1053,11 @@ public partial class MainWindow : Window
                     local = new Applicant { Id = id, CreatedAt = DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreated) ? parsedCreated : DateTimeOffset.UtcNow };
                     _store.Applicants.Add(local);
                 }
+                if (!string.IsNullOrWhiteSpace(remote.DocumentKey) && (string.IsNullOrWhiteSpace(local.DocumentPath) || !File.Exists(local.DocumentPath)))
+                {
+                    try { local.DocumentPath = await DownloadCloudDocumentAsync(id); }
+                    catch (Exception documentError) { StatusText.Text = "● دریافت مدرک ابری ناموفق؛ پرونده تا دریافت مدرک وارد صف نمی‌شود: " + documentError.Message; }
+                }
                 local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
                 local.Note = remote.Notes; local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
                 local.UpdatedAt = remoteUpdated;
@@ -1067,6 +1073,25 @@ public partial class MainWindow : Window
             if (showResult) MessageBox.Show($"همگام‌سازی انجام نشد: {ex.Message}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _syncing = false; }
+    }
+
+    private async Task<string> DownloadCloudDocumentAsync(Guid applicantId)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/applicants/" + applicantId + "/document");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت مدرک پرونده ناموفق بود: {(int)response.StatusCode}");
+        var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
+        var fileName = response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName ?? "";
+        var extension = Path.GetExtension(fileName.Trim('"'));
+        if (!new[] { ".pdf", ".jpg", ".jpeg", ".png" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            extension = contentType switch { "application/pdf" => ".pdf", "image/jpeg" => ".jpg", "image/png" => ".png", _ => ".bin" };
+        var folder = Path.Combine(_directory, "attachments");
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, applicantId.ToString("N") + "_cloud" + extension);
+        await using var stream = File.Create(target);
+        await response.Content.CopyToAsync(stream);
+        return target;
     }
 
     private async Task SendHeartbeatAsync()
