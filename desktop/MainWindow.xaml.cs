@@ -32,6 +32,7 @@ public sealed class Applicant
     public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string DocumentPath { get; set; } = "";
     public string CloudDocumentKey { get; set; } = "";
+    public bool CloudQueueEnabled { get; set; }
     public bool CloudDocumentUploadPending { get; set; }
     public DateTimeOffset? NextAttemptAt { get; set; }
     public int Attempts { get; set; }
@@ -271,7 +272,7 @@ public partial class MainWindow : Window
                 item.City = item.City is "مشهد" or "زاهدان" ? item.City : "مشهد";
                 item.DocumentPath ??= "";
                 item.CloudDocumentKey ??= "";
-                if (string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
+                if (item.CloudQueueEnabled && string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
                     item.CloudDocumentUploadPending = true;
                 item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
@@ -409,7 +410,7 @@ public partial class MainWindow : Window
             existing.Note = NoteInput.Text.Trim();
             existing.FormData = ReadNsiaFormData();
             existing.DocumentPath = _selectedDocumentPath;
-            if (_selectedDocumentChanged) existing.CloudDocumentUploadPending = true;
+            if (_selectedDocumentChanged) existing.CloudDocumentUploadPending = existing.CloudQueueEnabled;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
@@ -424,7 +425,7 @@ public partial class MainWindow : Window
                 Note = NoteInput.Text.Trim(),
                 FormData = ReadNsiaFormData(),
                 DocumentPath = _selectedDocumentPath,
-                CloudDocumentUploadPending = !string.IsNullOrWhiteSpace(_selectedDocumentPath) && File.Exists(_selectedDocumentPath),
+                CloudDocumentUploadPending = false,
                 CreatedAt = DateTimeOffset.UtcNow,
                 UpdatedAt = DateTimeOffset.UtcNow
             });
@@ -667,6 +668,7 @@ public partial class MainWindow : Window
             applicant.FormData = item.TryGetProperty("formData", out var formDataElement)
                 ? JsonSerializer.Deserialize<Dictionary<string, string>>(formDataElement.GetRawText()) ?? new(StringComparer.OrdinalIgnoreCase)
                 : new(StringComparer.OrdinalIgnoreCase);
+            applicant.CloudQueueEnabled = true;
             var keepPendingLocalDocument = applicant.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(applicant.DocumentPath) && File.Exists(applicant.DocumentPath);
             if (!keepPendingLocalDocument)
             {
@@ -1568,12 +1570,12 @@ public partial class MainWindow : Window
             {
                 await PullCloudSettingsAsync(options);
             }
-            string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "در حال پردازش" => "نیازمند بررسی", "نوبت ثبت شد" => "موفق", _ => s };
+            string CloudStatus(Applicant a) => !a.CloudQueueEnabled ? "جدید" : a.Status switch { "در صف" => "در انتظار", "در حال پردازش" => "نیازمند بررسی", "نوبت ثبت شد" => "موفق", _ => a.Status };
             string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
             var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
             {
                 Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
-                Notes = a.Note, Status = CloudStatus(a.Status), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                Notes = a.Note, Status = CloudStatus(a), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
             var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -1599,7 +1601,7 @@ public partial class MainWindow : Window
                     var documentsReady = capability?.RootElement.TryGetProperty("documentStorageReady", out var ready) == true && ready.ValueKind == JsonValueKind.True;
                     if (documentsReady)
                     {
-                        foreach (var pendingDocument in _store.Applicants.Where(a => a.CloudDocumentUploadPending && a.Id.ToString() != _activeCloudClaimId && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath)).ToArray())
+                        foreach (var pendingDocument in _store.Applicants.Where(a => a.CloudQueueEnabled && a.CloudDocumentUploadPending && a.Id.ToString() != _activeCloudClaimId && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath)).ToArray())
                         {
                             try { await UploadCloudDocumentAsync(pendingDocument); }
                             catch (Exception uploadError) { StatusText.Text = "● بارگذاری مدرک در فضای ابری ناموفق؛ نسخه محلی حفظ شد: " + uploadError.Message; }
@@ -1646,6 +1648,7 @@ public partial class MainWindow : Window
                     local = new Applicant { Id = id, CreatedAt = DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreated) ? parsedCreated : DateTimeOffset.UtcNow };
                     _store.Applicants.Add(local);
                 }
+                local.CloudQueueEnabled = !string.Equals(remote.Status, "جدید", StringComparison.Ordinal);
                 var remoteIsNewer = local.UpdatedAt < remoteUpdated;
                 if (remoteIsNewer)
                 {
