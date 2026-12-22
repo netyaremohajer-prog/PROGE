@@ -67,6 +67,7 @@ public sealed class Store
     public bool MonitoringEnabled { get; set; }
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
+    public bool StartWithWindows { get; set; }
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
 }
 
@@ -107,6 +108,7 @@ public partial class MainWindow : Window
         ScheduleZahedanInput.Text = _store.ScheduleZahedan;
         RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
         AutoQueueCheck.IsChecked = _store.AutoQueue;
+        StartWithWindowsCheck.IsChecked = _store.StartWithWindows;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
         RefreshReceiptList();
@@ -927,12 +929,27 @@ public partial class MainWindow : Window
         _store.ScheduleZahedan = ScheduleZahedanInput.Text.Trim();
         _store.RetryMinutes = minutes;
         _store.AutoQueue = AutoQueueCheck.IsChecked == true;
+        _store.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
+        ApplyWindowsStartup(_store.StartWithWindows);
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
         _agentToken = AgentTokenInput.Password.Trim();
         SaveStore();
         await SendHeartbeatAsync();
         await SyncCloudAsync(true);
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private static void ApplyWindowsStartup(bool enabled)
+    {
+        const string keyPath = @"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+        const string valueName = "PROGE";
+        using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
+        if (key is null) throw new InvalidOperationException("تنظیم اجرای خودکار ویندوز در رجیستری قابل دسترسی نیست.");
+        if (!enabled) { key.DeleteValue(valueName, throwOnMissingValue: false); return; }
+        var executable = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
+            throw new InvalidOperationException("مسیر فایل اجرایی PROGE برای اجرای خودکار پیدا نشد.");
+        key.SetValue(valueName, $"\\\"{executable}\\\"");
     }
 
     private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
