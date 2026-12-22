@@ -804,14 +804,14 @@ public partial class MainWindow : Window
         const string script = @"(() => {
             const form = document.querySelector('.appointment-form');
             if (!form) return JSON.stringify({state:'invalid',error:'فرم اصلی NSIA پیدا نشد'});
-            const captchaWidget = document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey],iframe[src*=' + '""recaptcha""' + '],iframe[src*=' + '""hcaptcha""' + '],iframe[src*=' + '""challenges.cloudflare.com""' + ']');
+            const captchaWidget = document.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey],iframe[src*=""recaptcha""],iframe[src*=""hcaptcha""],iframe[src*=""challenges.cloudflare.com""]');
             const tokens = ['g-recaptcha-response','h-captcha-response','cf-turnstile-response']
-                .map(n => document.querySelector('[name=' + '""' + n + '""' + ']')?.value || '')
+                .map(n => document.querySelector('[name=""' + n + '""]')?.value || '')
                 .some(v => v.trim().length > 0);
             if (captchaWidget && !tokens) return JSON.stringify({state:'waiting-captcha'});
             if (!form.reportValidity()) return JSON.stringify({state:'invalid',error:'اعتبارسنجی فرم ناموفق است؛ اطلاعات را بررسی کنید.'});
             const btn = document.getElementById('submitAppointment')
-                || form.querySelector('button[type=' + '""submit""' + '],input[type=' + '""submit""' + ']');
+                || form.querySelector('button[type=""submit""],input[type=""submit""]');
             if (!btn) return JSON.stringify({state:'invalid',error:'دکمه ارسال فرم پیدا نشد'});
             btn.click();
             return JSON.stringify({state:'submitted'});
