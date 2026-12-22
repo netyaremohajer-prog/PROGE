@@ -18,7 +18,7 @@
 .\build.ps1
 ```
 
-این اسکریپت ابتدا ساختار XML فایل XAML را بررسی می‌کند و اگر Node.js نصب باشد، نحو JavaScript مربوط به Worker و پنل وب را با `node --check` کنترل می‌کند؛ سپس Restore، Build و Publish ویندوز را انجام می‌دهد. نصب Node.js برای ساخت برنامه دسکتاپ الزامی نیست.
+این اسکریپت ابتدا ساختار XML فایل XAML را بررسی می‌کند و اگر Node.js نصب باشد، نحو JavaScript مربوط به Worker و پنل وب را با `node --check` کنترل و یکسان‌بودن صفحه تعبیه‌شده Worker با `web/index.html` را نیز بررسی می‌کند؛ سپس Restore، Build و Publish ویندوز را انجام می‌دهد. نصب Node.js برای ساخت برنامه دسکتاپ الزامی نیست.
 
 خروجی‌ها:
 - `artifacts\PROGE\PROGE.exe`
