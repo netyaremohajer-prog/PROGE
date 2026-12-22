@@ -37,8 +37,8 @@ public sealed class CloudApplicant
     public string Phone { get; set; } = "";
     public string Notes { get; set; } = "";
     public string Status { get; set; } = "جدید";
-    public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public string UpdatedAt { get; set; } = ""
 }
 
 public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
@@ -399,8 +399,8 @@ public partial class MainWindow : Window
             var payload = _store.Applicants.Select(a => new CloudApplicant
             {
                 Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
-                Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime(),
-                UpdatedAt = a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()
+                Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
             push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
@@ -421,16 +421,16 @@ public partial class MainWindow : Window
             {
                 if (!Guid.TryParse(remote.Id, out var id)) continue;
                 var local = _store.Applicants.FirstOrDefault(x => x.Id == id);
-                var remoteUpdated = remote.UpdatedAt == default ? remote.CreatedAt : remote.UpdatedAt;
+                var remoteUpdated = DateTimeOffset.TryParse(remote.UpdatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedUpdated) ? parsedUpdated : DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreatedForUpdate) ? parsedCreatedForUpdate : DateTimeOffset.UtcNow;
                 if (local is not null && local.UpdatedAt >= remoteUpdated) continue;
                 if (local is null)
                 {
-                    local = new Applicant { Id = id, CreatedAt = remote.CreatedAt == default ? DateTimeOffset.UtcNow : remote.CreatedAt };
+                    local = new Applicant { Id = id, CreatedAt = DateTimeOffset.TryParse(remote.CreatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedCreated) ? parsedCreated : DateTimeOffset.UtcNow };
                     _store.Applicants.Add(local);
                 }
                 local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
                 local.Note = remote.Notes; local.Status = LocalStatus(remote.Status);
-                local.UpdatedAt = remoteUpdated == default ? DateTimeOffset.UtcNow : remoteUpdated;
+                local.UpdatedAt = remoteUpdated;
                 changed = true;
             }
             if (changed) { SaveStore(); Refresh(); }
