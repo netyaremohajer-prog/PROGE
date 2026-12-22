@@ -606,7 +606,7 @@ public partial class MainWindow : Window
             var next = _store.Applicants
                 .Where(a => a.Status == "در صف" && (a.NextAttemptAt is null || a.NextAttemptAt <= now))
                 .OrderBy(a => a.CreatedAt)
-                .FirstOrDefault(a => IsCityScheduleDue(a.City, now));
+                .FirstOrDefault(a => IsCityScheduleDue(a.City, iranTime));
             if (next is null)
             {
                 AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز یا پرونده آماده در صف.";
@@ -641,15 +641,37 @@ public partial class MainWindow : Window
         finally { _automationBusy = false; }
     }
 
-    private bool IsCityScheduleDue(string city, DateTimeOffset now)
+    private static TimeZoneInfo GetIranTimeZone()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time"); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"); }
+    }
+
+    private bool IsCityScheduleDue(string city, DateTimeOffset iranNow)
     {
         var raw = city == "زاهدان" ? _store.ScheduleZahedan : _store.Schedule;
-        return TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var due) && now.LocalDateTime.TimeOfDay >= due;
+        return TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var due) && iranNow.TimeOfDay >= due;
     }
 
     private async void Browser_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
     {
         if (_activeAutomationApplicantId is not Guid id || !_store.MonitoringEnabled || _resultHandled) return;
+        if (!e.IsSuccess)
+        {
+            var interrupted = _store.Applicants.FirstOrDefault(x => x.Id == id);
+            if (interrupted is not null)
+            {
+                interrupted.Status = "در صف";
+                interrupted.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
+                interrupted.UpdatedAt = DateTimeOffset.UtcNow;
+                AppendApplicantNote(interrupted, $"بارگذاری صفحه/اتصال اینترنت ناموفق بود؛ تلاش مجدد در {interrupted.NextAttemptAt:yyyy/MM/dd HH:mm} برنامه‌ریزی شد. خطا: {e.WebErrorStatus}");
+                SaveStore(); Refresh(); ScheduleCloudSync();
+            }
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            AutomationStatus.Text = "اتصال به سامانه یا بارگذاری صفحه ناموفق بود؛ همان پرونده با فاصله مجاز دوباره تلاش خواهد شد.";
+            return;
+        }
         try
         {
             var uri = AppointmentBrowser.Source?.AbsoluteUri ?? "";
@@ -702,14 +724,15 @@ public partial class MainWindow : Window
             btn.click();
             return JSON.stringify({{ok:true,stage:'captcha'}});
         }})();";
+        _preparedApplicantId = id; // Set before the click to prevent a fast navigation from submitting the same form twice.
         var raw = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync(script);
         var response = JsonDocument.Parse(JsonSerializer.Deserialize<string>(raw) ?? "{}").RootElement;
         if (!response.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
         {
             var reason = response.TryGetProperty("error", out var error) ? error.GetString() ?? "فرم تکمیل نشد" : "فرم تکمیل نشد";
+            _preparedApplicantId = null;
             MarkApplicantForReview(applicant, reason);
             _activeAutomationApplicantId = null;
-            _preparedApplicantId = null;
             AutomationStatus.Text = $"پرونده «{applicant.Name}» برای بررسی انسانی کنار گذاشته شد: {reason}";
             return;
         }
