@@ -403,6 +403,12 @@ public partial class MainWindow : Window
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
             var locallyAvailable = _store.Applicants.Where(a => !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath)).Select(a => a.Id.ToString()).Take(2000).ToArray();
+            if (locallyAvailable.Length == 0)
+            {
+                QueueStatus.Text = "هیچ پرونده آماده‌ای با فایل مدرک موجود روی این رایانه وجود ندارد.";
+                if (showMessage) MessageBox.Show("برای دریافت پرونده ابری، ابتدا فایل مدرک متقاضی را در همین رایانه پیوست کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180, availableApplicantIds = locallyAvailable });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
