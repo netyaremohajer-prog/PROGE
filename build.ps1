@@ -28,7 +28,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
 
 $app = Join-Path $out "PROGE.exe"
 if (-not (Test-Path $app)) { throw "Publish finished but PROGE.exe was not created." }
-$zip = Join-Path $root "artifacts\\PROGE-Windows-x64.zip"
+$zip = Join-Path $root "artifacts\PROGE-Windows-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip -CompressionLevel Optimal
 Write-Host "Build completed: $app" -ForegroundColor Green
