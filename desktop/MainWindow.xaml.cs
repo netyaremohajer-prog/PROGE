@@ -28,6 +28,8 @@ public sealed class Applicant
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
     public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string DocumentPath { get; set; } = "";
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    public int Attempts { get; set; }
 }
 
 public sealed class ReceiptArchiveEntry
@@ -59,6 +61,8 @@ public sealed class Store
     public List<Applicant> Applicants { get; set; } = [];
     public List<string> DeletedApplicantIds { get; set; } = [];
     public string Schedule { get; set; } = "08:00";
+    public string ScheduleZahedan { get; set; } = "08:00";
+    public bool MonitoringEnabled { get; set; }
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
@@ -75,6 +79,12 @@ public partial class MainWindow : Window
     private string? _activeCloudClaimId;
     private string _selectedDocumentPath = "";
     private readonly DispatcherTimer _localMonitorTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer _automationTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool _automationBusy;
+    private bool _browserInitialized;
+    private Guid? _activeAutomationApplicantId;
+    private Guid? _preparedApplicantId;
+    private bool _resultHandled;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -92,6 +102,7 @@ public partial class MainWindow : Window
         QueueGrid.ItemsSource = _visibleQueue;
         ReceiptGrid.ItemsSource = _visibleReceipts;
         ScheduleInput.Text = _store.Schedule;
+        ScheduleZahedanInput.Text = _store.ScheduleZahedan;
         RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
@@ -100,6 +111,8 @@ public partial class MainWindow : Window
         _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
         _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
+        _automationTimer.Tick += AutomationTimer_Tick;
+        _automationTimer.Start();
         _localMonitorTimer.Start();
         UpdateLocalBrowserMonitor();
     }
@@ -155,11 +168,11 @@ public partial class MainWindow : Window
             _visibleApplicants.Add(item);
 
         _visibleQueue.Clear();
-        foreach (var item in all.Where(x => x.Status is "در صف" or "در حال پردازش")) _visibleQueue.Add(item);
+        foreach (var item in all.Where(x => x.Status is "در صف" or "در حال پردازش" or "در انتظار CAPTCHA" or "در انتظار ظرفیت")) _visibleQueue.Add(item);
         if (_visibleQueue.Count > 0 && QueueGrid.SelectedItem is null) QueueGrid.SelectedIndex = 0;
 
         TotalCount.Text = all.Count.ToString("N0");
-        QueueCount.Text = all.Count(x => x.Status is "در صف" or "در حال پردازش").ToString("N0");
+        QueueCount.Text = all.Count(x => x.Status is "در صف" or "در حال پردازش" or "در انتظار CAPTCHA" or "در انتظار ظرفیت").ToString("N0");
         DoneCount.Text = all.Count(x => x.Status == "نوبت ثبت شد").ToString("N0");
         ErrorCount.Text = all.Count(x => x.Status == "خطا").ToString("N0");
         ApplicantsGrid.Items.Refresh();
@@ -509,6 +522,304 @@ public partial class MainWindow : Window
         catch { StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود"; }
     }
 
+
+    private const string AppointmentFormUrl = "https://ivsf.gsia.gov.af/appointment_form";
+
+    private async Task EnsureAutomationBrowserAsync()
+    {
+        if (_browserInitialized) return;
+        await AppointmentBrowser.EnsureCoreWebView2Async();
+        AppointmentBrowser.CoreWebView2.Settings.AreDevToolsEnabled = true;
+        AppointmentBrowser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+        AppointmentBrowser.CoreWebView2.NavigationCompleted += Browser_NavigationCompleted;
+        _browserInitialized = true;
+        BrowserStatus.Text = "نشست Edge داخلی آماده است.";
+    }
+
+    private void StartMonitoring_Click(object sender, RoutedEventArgs e)
+    {
+        _store.MonitoringEnabled = true;
+        SaveStore();
+        ShowPage("Monitor");
+        AutomationStatus.Text = "پایش فعال شد؛ پرونده‌ها فقط از زمان مجاز هر شهر و با یک نشست پردازش می‌شوند.";
+        _ = EnsureAutomationBrowserAsync();
+    }
+
+    private void PauseMonitoring_Click(object sender, RoutedEventArgs e)
+    {
+        _store.MonitoringEnabled = false;
+        SaveStore();
+        AutomationStatus.Text = _activeAutomationApplicantId is null
+            ? "پایش متوقف شد."
+            : "پایش متوقف شد؛ نشست فعلی و CAPTCHA باز باقی می‌ماند و تا شروع مجدد اقدامی انجام نمی‌شود.";
+    }
+
+    private async void OpenAppointmentForm_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await EnsureAutomationBrowserAsync();
+            ShowPage("Monitor");
+            AppointmentBrowser.CoreWebView2.Navigate(AppointmentFormUrl);
+        }
+        catch (Exception ex) { AutomationStatus.Text = "بازکردن فرم ناموفق بود: " + ex.Message; }
+    }
+
+    private async void AutomationTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_store.MonitoringEnabled || _automationBusy) return;
+        _automationBusy = true;
+        try
+        {
+            if (_activeAutomationApplicantId is Guid activeId)
+            {
+                await InspectAutomationPageAsync(activeId);
+                return;
+            }
+
+            var now = DateTimeOffset.Now;
+            var next = _store.Applicants
+                .Where(a => a.Status == "در صف" && (a.NextAttemptAt is null || a.NextAttemptAt <= now))
+                .OrderBy(a => a.CreatedAt)
+                .FirstOrDefault(a => IsCityScheduleDue(a.City, now));
+            if (next is null)
+            {
+                AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز یا پرونده آماده در صف.";
+                return;
+            }
+
+            var missing = GetMissingNsiaFields(next);
+            if (missing.Count > 0)
+            {
+                MarkApplicantForReview(next, "اطلاعات یا مدرک ناقص: " + string.Join("، ", missing));
+                AutomationStatus.Text = $"پرونده «{next.Name}» ناقص بود؛ یادداشت شد و پرونده بعدی بررسی می‌شود.";
+                return;
+            }
+
+            await EnsureAutomationBrowserAsync();
+            _activeAutomationApplicantId = next.Id;
+            _preparedApplicantId = null;
+            _resultHandled = false;
+            next.Status = "در حال پردازش";
+            next.Attempts++;
+            next.UpdatedAt = DateTimeOffset.UtcNow;
+            SaveStore();
+            Refresh();
+            ShowPage("Monitor");
+            AutomationStatus.Text = $"در حال بازکردن فرم برای «{next.Name}» ({next.City})؛ تلاش {next.Attempts}.";
+            AppointmentBrowser.CoreWebView2.Navigate(AppointmentFormUrl);
+        }
+        catch (Exception ex)
+        {
+            AutomationStatus.Text = "خطای پایش: " + ex.Message;
+        }
+        finally { _automationBusy = false; }
+    }
+
+    private bool IsCityScheduleDue(string city, DateTimeOffset now)
+    {
+        var raw = city == "زاهدان" ? _store.ScheduleZahedan : _store.Schedule;
+        return TimeSpan.TryParse(raw, CultureInfo.InvariantCulture, out var due) && now.LocalDateTime.TimeOfDay >= due;
+    }
+
+    private async void Browser_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (_activeAutomationApplicantId is not Guid id || !_store.MonitoringEnabled || _resultHandled) return;
+        try
+        {
+            var uri = AppointmentBrowser.Source?.AbsoluteUri ?? "";
+            if (uri.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase) && _preparedApplicantId != id)
+                await PrepareApplicantFormAsync(id);
+            else
+                await InspectAutomationPageAsync(id);
+        }
+        catch (Exception ex) { AutomationStatus.Text = "آماده‌سازی فرم ناموفق بود: " + ex.Message; }
+    }
+
+    private async Task PrepareApplicantFormAsync(Guid id)
+    {
+        var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
+        if (applicant is null) { _activeAutomationApplicantId = null; return; }
+        var data = new Dictionary<string, string>(applicant.FormData ?? new(), StringComparer.OrdinalIgnoreCase);
+        data["name"] = data.GetValueOrDefault("name", applicant.Name);
+        data["phone_number"] = data.GetValueOrDefault("phone_number", applicant.Phone);
+        data["team"] = applicant.City == "زاهدان" ? "team2" : "team3";
+        var json = JsonSerializer.Serialize(data);
+        var script = $@"(() => {{
+            const d = {json};
+            const set = (name, value) => {{
+                const el = document.querySelector('[name=""' + name + '""]');
+                if (!el || el.type === 'file' || name === '_token') return false;
+                el.value = value ?? '';
+                el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                return true;
+            }};
+            for (const [k,v] of Object.entries(d)) set(k,v);
+            set('team', d.team);
+            if (typeof showSubOptions === 'function') showSubOptions();
+            const detail = d.team === 'team2' ? 'team2_detail' : 'team3_detail';
+            set(detail, 'foreign');
+            const btn = document.getElementById('submitAppointment');
+            if (!btn) return JSON.stringify({{ok:false,error:'دکمه ادامه فرم پیدا نشد'}});
+            if (!document.querySelector('.appointment-form')?.reportValidity())
+                return JSON.stringify({{ok:false,error:'اعتبارسنجی فرم با اطلاعات فعلی ناموفق است'}});
+            btn.click();
+            return JSON.stringify({{ok:true,stage:'captcha'}});
+        }})();";
+        var raw = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync(script);
+        var response = JsonDocument.Parse(JsonSerializer.Deserialize<string>(raw) ?? "{}").RootElement;
+        if (!response.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+        {
+            var reason = response.TryGetProperty("error", out var error) ? error.GetString() ?? "فرم تکمیل نشد" : "فرم تکمیل نشد";
+            MarkApplicantForReview(applicant, reason);
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            AutomationStatus.Text = $"پرونده «{applicant.Name}» برای بررسی انسانی کنار گذاشته شد: {reason}";
+            return;
+        }
+
+        await AttachApplicantDocumentAsync(applicant.DocumentPath);
+        _preparedApplicantId = id;
+        applicant.Status = "در انتظار CAPTCHA";
+        applicant.UpdatedAt = DateTimeOffset.UtcNow;
+        SaveStore();
+        Refresh();
+        AutomationStatus.Text = $"فرم «{applicant.Name}» تکمیل شد. اکنون CAPTCHAهای نمایش‌داده‌شده را خودتان حل کنید؛ پس از تأیید صفحه، پاسخ سامانه خودکار بررسی می‌شود.";
+    }
+
+    private async Task AttachApplicantDocumentAsync(string filePath)
+    {
+        if (!File.Exists(filePath)) throw new FileNotFoundException("مدرک متقاضی پیدا نشد.", filePath);
+        var document = await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync("DOM.getDocument", "{}");
+        using var rootDoc = JsonDocument.Parse(document);
+        var rootNode = rootDoc.RootElement.GetProperty("root").GetProperty("nodeId").GetInt32();
+        var query = await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync(
+            "DOM.querySelector", JsonSerializer.Serialize(new { nodeId = rootNode, selector = "input[name='document_tazkira']" }));
+        using var queryDoc = JsonDocument.Parse(query);
+        var nodeId = queryDoc.RootElement.GetProperty("nodeId").GetInt32();
+        if (nodeId <= 0) throw new InvalidDataException("فیلد بارگذاری مدرک در فرم پیدا نشد.");
+        await AppointmentBrowser.CoreWebView2.CallDevToolsProtocolMethodAsync(
+            "DOM.setFileInputFiles", JsonSerializer.Serialize(new { nodeId, files = new[] { filePath } }));
+    }
+
+    private async Task InspectAutomationPageAsync(Guid id)
+    {
+        if (_resultHandled || !_browserInitialized || AppointmentBrowser.CoreWebView2 is null) return;
+        var script = "JSON.stringify({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,8000)})";
+        var raw = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync(script);
+        var json = JsonSerializer.Deserialize<string>(raw);
+        if (string.IsNullOrWhiteSpace(json)) return;
+        using var doc = JsonDocument.Parse(json);
+        var url = doc.RootElement.GetProperty("url").GetString() ?? "";
+        var text = doc.RootElement.GetProperty("text").GetString() ?? "";
+        var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
+        if (applicant is null) { _activeAutomationApplicantId = null; return; }
+
+        if (url.Contains("/appointment_success", StringComparison.OrdinalIgnoreCase))
+        {
+            await CompleteAppointmentSuccessAsync(applicant, text);
+            return;
+        }
+
+        if (ContainsCapacityMessage(text))
+        {
+            _resultHandled = true;
+            applicant.Status = "در صف";
+            applicant.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
+            AppendApplicantNote(applicant, $"سامانه در {DateTime.Now:yyyy/MM/dd HH:mm} اعلام کرد ظرفیت تکمیل است؛ تلاش مجدد در {applicant.NextAttemptAt:yyyy/MM/dd HH:mm}.");
+            applicant.UpdatedAt = DateTimeOffset.UtcNow;
+            SaveStore();
+            Refresh();
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            AutomationStatus.Text = $"ظرفیت برای «{applicant.Name}» تکمیل بود؛ پرونده در صف ماند و در زمان مجاز بعدی دوباره بررسی می‌شود.";
+            return;
+        }
+
+        if (_preparedApplicantId == id && !url.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase)
+            && (text.Contains("خطا", StringComparison.OrdinalIgnoreCase) || text.Contains("نامعتبر", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("required", StringComparison.OrdinalIgnoreCase) || text.Contains("invalid", StringComparison.OrdinalIgnoreCase)))
+        {
+            _resultHandled = true;
+            MarkApplicantForReview(applicant, "پاسخ سامانه نیازمند بررسی: " + text[..Math.Min(text.Length, 500)]);
+            _activeAutomationApplicantId = null;
+            _preparedApplicantId = null;
+            AutomationStatus.Text = $"سامانه برای «{applicant.Name}» خطای اطلاعاتی برگرداند؛ یادداشت شد و پرونده بعدی در صف بررسی می‌شود.";
+        }
+    }
+
+    private static bool ContainsCapacityMessage(string text)
+    {
+        var value = text.ToLowerInvariant();
+        return value.Contains("ظرفیت تکمیل") || value.Contains("ظرفیت پر") || value.Contains("no slots")
+            || value.Contains("capacity full") || value.Contains("fully booked") || value.Contains("appointments are full");
+    }
+
+    private async Task CompleteAppointmentSuccessAsync(Applicant applicant, string pageText)
+    {
+        if (_resultHandled) return;
+        _resultHandled = true;
+        applicant.Status = "نوبت ثبت شد";
+        applicant.NextAttemptAt = null;
+        applicant.UpdatedAt = DateTimeOffset.UtcNow;
+        var confirmation = pageText.Length > 1500 ? pageText[..1500] : pageText;
+        applicant.FormData["nsia_confirmation_text"] = confirmation;
+        AppendApplicantNote(applicant, "پاسخ موفق سامانه NSIA دریافت شد؛ رسید اصلی در پوشه بایگانی پرونده ذخیره شد.");
+        SaveStore();
+        Refresh();
+        try
+        {
+            var folder = ReceiptExporter.Export(applicant, ReceiptRoot);
+            await File.WriteAllTextAsync(Path.Combine(folder, "nsia-response.html"),
+                await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML").ContinueWith(t => t.Result),
+                new UTF8Encoding(false));
+            await using var stream = File.Create(Path.Combine(folder, "nsia-response.jpg"));
+            await AppointmentBrowser.CoreWebView2.CapturePreviewAsync(
+                Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
+            RefreshReceiptList();
+            AutomationStatus.Text = $"نوبت «{applicant.Name}» ثبت شد؛ پاسخ اصلی، JPG صفحه و رسید بایگانی در {folder} ذخیره شدند.";
+        }
+        catch (Exception ex)
+        {
+            AutomationStatus.Text = $"نوبت ثبت شد، اما ذخیره رسید با خطا روبه‌رو شد: {ex.Message}";
+        }
+        _activeAutomationApplicantId = null;
+        _preparedApplicantId = null;
+        QueueStatus.Text = $"پرونده «{applicant.Name}» تکمیل شد؛ پرونده بعدی در نوبت بررسی قرار می‌گیرد.";
+        ScheduleCloudSync();
+    }
+
+    private void MarkApplicantForReview(Applicant applicant, string reason)
+    {
+        applicant.Status = "نیازمند بررسی";
+        applicant.NextAttemptAt = null;
+        applicant.UpdatedAt = DateTimeOffset.UtcNow;
+        AppendApplicantNote(applicant, $"نیازمند بررسی انسانی ({DateTime.Now:yyyy/MM/dd HH:mm}): {reason}");
+        SaveStore();
+        Refresh();
+        ScheduleCloudSync();
+    }
+
+    private static void AppendApplicantNote(Applicant applicant, string note)
+    {
+        applicant.Note = string.IsNullOrWhiteSpace(applicant.Note) ? note : applicant.Note + Environment.NewLine + note;
+    }
+
+    private async void SkipCurrentApplicant_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeAutomationApplicantId is not Guid id) { AutomationStatus.Text = "پرونده فعالی برای رد کردن وجود ندارد."; return; }
+        var applicant = _store.Applicants.FirstOrDefault(x => x.Id == id);
+        if (applicant is null) { _activeAutomationApplicantId = null; return; }
+        if (MessageBox.Show($"پرونده «{applicant.Name}» با یادداشت مشکل ثبت و از چرخه فعلی خارج شود؟", "ثبت مشکل پرونده", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _resultHandled = true;
+        MarkApplicantForReview(applicant, "اپراتور مشکل اساسی/مدرک را گزارش کرد؛ پرونده از چرخه خودکار خارج شد.");
+        _activeAutomationApplicantId = null;
+        _preparedApplicantId = null;
+        AutomationStatus.Text = $"پرونده «{applicant.Name}» یادداشت شد و از چرخه فعلی خارج شد.";
+        try { AppointmentBrowser.CoreWebView2.Navigate("about:blank"); } catch { }
+    }
+
     private void Browser_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || button.Tag is not string browser) return;
@@ -581,6 +892,7 @@ public partial class MainWindow : Window
         }
 
         _store.Schedule = ScheduleInput.Text.Trim();
+        _store.ScheduleZahedan = ScheduleZahedanInput.Text.Trim();
         _store.RetryMinutes = minutes;
         _store.AutoQueue = AutoQueueCheck.IsChecked == true;
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
