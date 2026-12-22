@@ -7,8 +7,9 @@ if (-not (Test-Path $archive)) { throw "IVSFAuto-starter.zip not found." }
 if (Test-Path $source) { Remove-Item $source -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $source | Out-Null
 Expand-Archive -LiteralPath $archive -DestinationPath $source -Force
+Get-ChildItem $source -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
 $project = Get-ChildItem $source -Recurse -Filter *.csproj | Select-Object -First 1
-if (-not $project) { throw "No .csproj found in starter archive." }
+if (-not $project) { throw "No .csproj found. Upload the complete IVSFAuto source folder, including its .csproj, then run this script again." }
 Write-Host "Project: $($project.FullName)"
 dotnet restore $project.FullName
 dotnet build $project.FullName -c Release --no-restore
