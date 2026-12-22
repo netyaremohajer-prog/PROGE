@@ -1538,7 +1538,7 @@ public partial class MainWindow : Window
             {
                 await PullCloudSettingsAsync(options);
             }
-            string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "نوبت ثبت شد" => "موفق", _ => s };
+            string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "در حال پردازش" => "نیازمند بررسی", "نوبت ثبت شد" => "موفق", _ => s };
             string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
             var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
             {
