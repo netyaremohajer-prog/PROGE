@@ -210,7 +210,7 @@
        <TextBlock Text="اتصال پنل وب Cloudflare" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,4"/>
        <TextBlock Text="آدرس Worker (HTTPS)" Foreground="#718096"/>
        <TextBox x:Name="WorkerUrlInput" Text="https://proge-web.proge-portal.workers.dev" Width="470" HorizontalAlignment="Left"/>
-       <TextBlock Text="توکن Agent؛ فقط در حافظه اجرای برنامه نگهداری می‌شود." Foreground="#718096"/>
+       <TextBlock Text="توکن Agent داخل فایل اطلاعات رمزگذاری‌شده DPAPI ویندوز ذخیره می‌شود." Foreground="#718096"/>
        <PasswordBox x:Name="AgentTokenInput" Width="470" HorizontalAlignment="Left" Margin="4,4"/>
        <TextBlock Text="زمان شروع مشهد (ساعت محلی ویندوز)" Foreground="#718096" Margin="0,12,0,0"/>
        <TextBox x:Name="ScheduleInput" Text="08:00" Width="150" HorizontalAlignment="Left"/>
