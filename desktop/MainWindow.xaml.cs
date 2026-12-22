@@ -163,10 +163,21 @@ public partial class MainWindow : Window
             if (loaded is not null) _store = loaded;
             _store.Applicants ??= [];
             _store.DeletedApplicantIds ??= [];
-            foreach (var item in _store.Applicants) item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
+            _store.Schedule = string.IsNullOrWhiteSpace(_store.Schedule) ? "08:00" : _store.Schedule;
+            _store.ScheduleZahedan = string.IsNullOrWhiteSpace(_store.ScheduleZahedan) ? "08:00" : _store.ScheduleZahedan;
+            _store.WorkerUrl = string.IsNullOrWhiteSpace(_store.WorkerUrl) ? "https://proge-web.proge-portal.workers.dev" : _store.WorkerUrl;
+            _store.AgentToken ??= "";
             var plaintextAttachments = new List<string>();
             foreach (var item in _store.Applicants)
             {
+                item.Name ??= "";
+                item.Phone ??= "";
+                item.NationalId ??= "";
+                item.Note ??= "";
+                item.Status = string.IsNullOrWhiteSpace(item.Status) ? "جدید" : item.Status;
+                item.City = item.City is "مشهد" or "زاهدان" ? item.City : "مشهد";
+                item.DocumentPath ??= "";
+                item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                 if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
                 if (item.UpdatedAt == default) item.UpdatedAt = item.CreatedAt;
@@ -358,6 +369,8 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(ReceiptRoot);
             _visibleReceipts.Clear();
             foreach (var folder in Directory.EnumerateDirectories(ReceiptRoot)
+                         .Where(path => !Path.GetFileName(path).Contains(".tmp-", StringComparison.OrdinalIgnoreCase)
+                                     && !Path.GetFileName(path).Contains(".bak-", StringComparison.OrdinalIgnoreCase))
                          .OrderByDescending(Directory.GetLastWriteTime))
             {
                 var name = Path.GetFileName(folder);
