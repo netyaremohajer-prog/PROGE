@@ -110,6 +110,7 @@ public partial class MainWindow : Window
     private bool _syncing;
     private bool _claimingCloud;
     private bool _agentTickRunning;
+    private DateTimeOffset _nextCloudClaimAttemptAt = DateTimeOffset.MinValue;
     private string? _activeCloudClaimId;
     private string _selectedDocumentPath = "";
     private bool _selectedDocumentChanged;
@@ -559,6 +560,7 @@ public partial class MainWindow : Window
             applicant.UpdatedAt = DateTimeOffset.UtcNow;
             SaveStore();
             Refresh();
+            _nextCloudClaimAttemptAt = DateTimeOffset.MinValue;
             await SyncCloudAsync(false);
             FormMessage.Text = "پرونده برای اشتراک‌گذاری ابری علامت‌گذاری شد؛ Claim فقط پس از تأیید بارگذاری مدرک انجام می‌شود.";
         }
@@ -649,6 +651,7 @@ public partial class MainWindow : Window
         a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
+        _nextCloudClaimAttemptAt = DateTimeOffset.MinValue;
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
         QueueStatus.Text = _visibleQueue.Count == 0 ? "صف محلی خالی است؛ دریافت پرونده ابری بعدی..." : $"پرونده بعدی: {_visibleQueue[0].Name}";
         ScheduleCloudSync();
@@ -673,6 +676,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_agentToken)) { if (showMessage) MessageBox.Show("ابتدا توکن Agent را در تنظیمات وارد و ذخیره کنید."); return; }
         if (!string.IsNullOrWhiteSpace(_activeCloudClaimId)) { if (showMessage) MessageBox.Show("یک پرونده ابری در حال پردازش است."); return; }
         if (_claimingCloud) return;
+        if (!showMessage) _nextCloudClaimAttemptAt = DateTimeOffset.UtcNow.AddSeconds(30);
         _claimingCloud = true;
         try
         {
@@ -906,8 +910,11 @@ public partial class MainWindow : Window
             if (next is null)
             {
                 var cloudCandidate = dueApplicants.FirstOrDefault(a => a.CloudQueueEnabled && IsCityScheduleDue(a.City, iranTime));
-                if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && cloudCandidate is not null)
+                if (_store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId) && cloudCandidate is not null && DateTimeOffset.UtcNow >= _nextCloudClaimAttemptAt)
+                {
+                    _nextCloudClaimAttemptAt = DateTimeOffset.UtcNow.AddSeconds(30);
                     await ClaimNextCloudApplicantAsync(false, cloudCandidate.City);
+                }
                 AutomationStatus.Text = "پایش فعال است؛ منتظر ساعت مجاز، Claim معتبر ابری یا پرونده محلی در صف.";
                 return;
             }
