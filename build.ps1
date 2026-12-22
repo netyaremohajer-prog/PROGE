@@ -44,6 +44,8 @@ if ($node) {
     }
     node (Join-Path $root "scripts\check-web-sync.mjs")
     if ($LASTEXITCODE -ne 0) { throw "Worker and web panel source synchronization check failed." }
+    node (Join-Path $root "scripts\check-worker-safety.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "PROGE safety invariant checks failed." }
 } else {
     Write-Host "Node.js not found; Worker and web UI syntax checks skipped (desktop build continues)." -ForegroundColor Yellow
 }
