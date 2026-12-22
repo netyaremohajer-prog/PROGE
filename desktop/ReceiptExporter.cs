@@ -69,7 +69,7 @@ public static class ReceiptExporter
             try
             {
                 Directory.Move(staging, folder);
-                if (Directory.Exists(backup)) Directory.Delete(backup, true);
+                if (Directory.Exists(backup)) { try { Directory.Delete(backup, true); } catch { /* Keep the backup if cleanup is temporarily blocked. */ } }
             }
             catch
             {
@@ -143,7 +143,7 @@ public static class ReceiptExporter
 </style></head><body><main class=""sheet"">
 <header class=""header""><div class=""logo"">قابل پیگیری<br>از سامانه<br><b>تأیید نشده</b></div>
 <div class=""title"">برگه تأیید نوبت</div>
-<div class=""meta"">به شماره پیگیری: {E(tracking)}<br>به اسم خانم/آقای: {E(a.Name)} نوبت دریافت شد</div></header>
+<div class=""meta"">به شماره پیگیری: {E(tracking)}<br>به نام متقاضی: {E(a.Name)}</div></header>
 <section class=""body""><div class=""notice"">رسید بایگانی داخلی PROGE است؛ تا زمانی که شماره و پاسخ تأیید واقعی سامانه ثبت نشده، این برگه تأییدیه رسمی NSIA محسوب نمی‌شود.</div>
 <div class=""grid"">{body}</div></section>
 <div class=""stamp"">دفتر خدمات اینترنتی<br>نسخه بایگانی<br>PROGE</div>
@@ -163,14 +163,14 @@ public static class ReceiptExporter
             DrawText(dc, "قابل پیگیری\nاز سامانه\nتأیید نشده", 21, Brushes.White, new Point(35, 48), 140, TextAlignment.Center);
             DrawText(dc, "برگه تأیید نوبت", 48, Brushes.Black, new Point(730, 35), 590, TextAlignment.Center);
             var tracking = a.Id.ToString("N")[..12].ToUpperInvariant();
-            DrawText(dc, $"به شماره پیگیری: {tracking}\nبه اسم خانم/آقای: {a.Name} نوبت دریافت شد", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
+            DrawText(dc, $"به شماره پیگیری: {tracking}\nبه نام متقاضی: {a.Name}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(235, 235, 235)), 2), new Point(70, 260), new Point(1978, 260));
             DrawText(dc, "رسید بایگانی داخلی PROGE است؛ تأییدیه رسمی سامانه NSIA نیست مگر شماره تأیید واقعی ثبت شده باشد.", 22,
                 new SolidColorBrush(Color.FromRgb(110, 75, 0)), new Point(90, 280), 1860, TextAlignment.Right);
 
             var rows = Rows(a, get);
             var colWidth = 900d;
-            var rowHeight = 75d;
+            var rowHeight = 65d;
             for (var i = 0; i < rows.Length; i++)
             {
                 var column = i % 2;
@@ -178,10 +178,10 @@ public static class ReceiptExporter
                 var x = column == 0 ? 1050d : 90d;
                 var y = 365 + row * rowHeight;
                 dc.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(225, 228, 235)), 1),
-                    new Rect(x, y, colWidth, 65));
-                DrawText(dc, rows[i].Label, 19, Brushes.DarkSlateGray, new Point(x + 650, y + 12), 220, TextAlignment.Right);
+                    new Rect(x, y, colWidth, 56));
+                DrawText(dc, rows[i].Label, 19, Brushes.DarkSlateGray, new Point(x + 650, y + 8), 220, TextAlignment.Right);
                 var value = string.IsNullOrWhiteSpace(rows[i].Value) ? "—" : rows[i].Value;
-                DrawText(dc, value, 19, Brushes.Black, new Point(x + 15, y + 12), 620, TextAlignment.Right);
+                DrawText(dc, value, 19, Brushes.Black, new Point(x + 15, y + 8), 620, TextAlignment.Right);
             }
 
             dc.DrawRectangle(Brushes.White, new Pen(purple, 5), new Rect(45, 1225, 245, 145));
