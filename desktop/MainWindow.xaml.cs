@@ -1219,10 +1219,10 @@ public partial class MainWindow : Window
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) return false;
             using var result = await response.Content.ReadFromJsonAsync<JsonDocument>();
-            if (result is not null && result.RootElement.TryGetProperty("updatedAt", out var stamp)
-                && DateTimeOffset.TryParse(stamp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated))
-                _store.SettingsUpdatedAt = updated;
-            else _store.SettingsUpdatedAt = DateTimeOffset.UtcNow;
+            if (result is null || !result.RootElement.TryGetProperty("updatedAt", out var stamp)
+                || !DateTimeOffset.TryParse(stamp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated))
+                return false; // Older Worker versions silently ignore zahedanTime; keep retrying until the updated API is deployed.
+            _store.SettingsUpdatedAt = updated;
             _store.SettingsSyncPending = false;
             SaveStore();
             return true;
