@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -39,11 +40,20 @@ public static class ReceiptExporter
             {
                 if (!File.Exists(applicant.DocumentPath))
                     throw new FileNotFoundException("فایل مدرک متقاضی پیدا نشد؛ رسید برای جلوگیری از بایگانی ناقص ساخته نشد.", applicant.DocumentPath);
-                var extension = Path.GetExtension(applicant.DocumentPath);
+                var encryptedAtRest = applicant.DocumentPath.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase);
+                var originalName = encryptedAtRest ? Path.GetFileNameWithoutExtension(applicant.DocumentPath) : applicant.DocumentPath;
+                var extension = Path.GetExtension(originalName);
                 if (extension.Length > 12 || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.'))
                     extension = ".bin";
                 documentCopy = "document" + (string.IsNullOrWhiteSpace(extension) ? ".bin" : extension);
-                File.Copy(applicant.DocumentPath, Path.Combine(staging, documentCopy), false);
+                var destination = Path.Combine(staging, documentCopy);
+                if (encryptedAtRest)
+                {
+                    var cipher = File.ReadAllBytes(applicant.DocumentPath);
+                    var plain = ProtectedData.Unprotect(cipher, Encoding.UTF8.GetBytes("PROGE:attachment:v1"), DataProtectionScope.CurrentUser);
+                    File.WriteAllBytes(destination, plain);
+                }
+                else File.Copy(applicant.DocumentPath, destination, false);
             }
 
             var record = new
