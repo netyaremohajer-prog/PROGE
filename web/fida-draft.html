@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پیش‌نویس اطلاعات فیدا | PROGE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#18283b;font:15px Tahoma,Arial,sans-serif}
+header{background:#14263d;color:#fff;padding:18px 24px}main{max-width:1180px;margin:22px auto;padding:0 16px}
+.layout{display:grid;grid-template-columns:minmax(290px,.85fr) minmax(0,1.15fr);gap:18px}
+.panel{background:#fff;border:1px solid #e1e8f0;border-radius:14px;padding:18px}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0 0 14px}.muted{color:#718096;font-size:13px;line-height:1.9}
+.field{margin:12px 0}.field label{display:block;font-size:13px;margin-bottom:6px}
+input{width:100%;padding:11px;border:1px solid #d5deea;border-radius:8px;font:inherit}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+button{border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}
+.primary{background:#0d9488;color:white}.secondary{background:#e8eef5;color:#26384d}
+.preview{background:#fff;border:1px solid #dce4ee;border-radius:10px;overflow:hidden}
+.preview-head{padding:18px;border-bottom:1px solid #e7edf3;display:flex;justify-content:space-between;align-items:center}
+.preview-body{padding:26px;position:relative;min-height:430px}
+.notice{background:#fff6df;color:#765300;padding:11px 13px;border-radius:8px;font-size:12px;line-height:1.9;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.item{border-bottom:1px solid #e8edf2;padding:10px 0}
+.item small{display:block;color:#718096;margin-bottom:5px}.item strong{font-size:16px;overflow-wrap:anywhere}
+.watermark{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+.watermark span{font-size:48px;font-weight:bold;color:#d43b3b;opacity:.17;transform:rotate(-25deg);border:5px solid #d43b3b;padding:12px 30px;white-space:nowrap}
+.footer{margin-top:24px;padding-top:12px;border-top:1px solid #e8edf2;color:#8a96a5;font-size:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}}
+@media print{body{background:#fff}header,.form-panel,.notice,.actions{display:none!important}main{margin:0;max-width:none;padding:0}.layout{display:block}.preview{border:1px solid #aaa}.preview-body{min-height:420px}}
+</style></head>
+<body>
+<header><h1>PROGE | ورود اطلاعات فیدا</h1></header>
+<main>
+<div class="notice">این صفحه فقط برای ورود، بازبینی و چاپ برگهٔ پیش‌نویس اطلاعات است. خروجی، کارت یا مدرک رسمی فیدا نیست و اعتبار صدور ندارد؛ صدور و تأیید نهایی فقط از مسیر سامانه رسمی انجام می‌شود.</div>
+<div class="layout">
+<section class="panel form-panel"><h2>اطلاعات متقاضی</h2>
+<form id="f">
+<div class="field"><label>نام</label><input name="name" autocomplete="off"></div>
+<div class="field"><label>نام خانوادگی</label><input name="surname" autocomplete="off"></div>
+<div class="field"><label>نام پدر</label><input name="father" autocomplete="off"></div>
+<div class="field"><label>تابعیت</label><input name="nationality" value="افغانستان"></div>
+<div class="field"><label>شماره صدور</label><input name="number" inputmode="numeric"></div>
+<div class="field"><label>تاریخ چاپ</label><input name="date" placeholder="۱۴۰۳/۱۱/۰۲"></div>
+<div class="field"><label>کد پیگیری</label><input name="tracking" inputmode="numeric"></div>
+<div class="field"><label>شماره اختصاصی</label><input name="special" inputmode="numeric"></div>
+<div class="actions"><button class="primary" type="submit">به‌روزرسانی پیش‌نمایش</button><button class="secondary" type="button" id="print">چاپ / ذخیره PDF</button><button class="secondary" type="reset">پاک‌کردن</button></div>
+</form>
+<p class="muted">تمام رقم‌های انگلیسی هنگام نمایش به رقم فارسی تبدیل می‌شوند. اطلاعات فقط در همین مرورگر نمایش داده می‌شود و به سرور ارسال نمی‌گردد.</p>
+</section>
+<section class="preview"><div class="preview-head"><strong>پیش‌نمایش اطلاعات فیدا</strong><span class="muted">PROGE · پیش‌نویس</span></div>
+<div class="preview-body"><div class="grid">
+<div class="item"><small>نام</small><strong id="v-name">—</strong></div>
+<div class="item"><small>نام خانوادگی</small><strong id="v-surname">—</strong></div>
+<div class="item"><small>نام پدر</small><strong id="v-father">—</strong></div>
+<div class="item"><small>تابعیت</small><strong id="v-nationality">—</strong></div>
+<div class="item"><small>شماره صدور</small><strong id="v-number">—</strong></div>
+<div class="item"><small>تاریخ چاپ</small><strong id="v-date">—</strong></div>
+<div class="item"><small>کد پیگیری</small><strong id="v-tracking">—</strong></div>
+<div class="item"><small>شماره اختصاصی</small><strong id="v-special">—</strong></div>
+</div><div class="watermark"><span>پیش‌نویس — فاقد اعتبار رسمی</span></div>
+<div class="footer">این برگه صرفاً برای کنترل صحت داده‌های واردشده تهیه شده است؛ سند هویتی یا رسید صدور محسوب نمی‌شود.</div>
+</div></section>
+</div></main>
+<script>
+const form=document.getElementById('f'),digits=s=>String(s??'').replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]);
+function render(){const data=Object.fromEntries(new FormData(form));for(const k of ['name','surname','father','nationality','number','date','tracking','special'])document.getElementById('v-'+k).textContent=digits(data[k].trim())||'—'}
+form.addEventListener('input',render);form.addEventListener('submit',e=>{e.preventDefault();render()});form.addEventListener('reset',()=>setTimeout(render,0));document.getElementById('print').onclick=()=>{render();window.print()};render();
+</script></body></html>
