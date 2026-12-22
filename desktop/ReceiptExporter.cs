@@ -154,7 +154,7 @@ public static class ReceiptExporter
 </style></head><body><main class=""sheet"">
 <header class=""header""><div class=""logo"">قابل پیگیری<br>از سامانه<br><b>تأیید نشده</b></div>
 <div class=""title"">برگه تأیید نوبت</div>
-<div class=""meta"">به شماره پیگیری: {E(tracking)}<br>به نام متقاضی: {E(a.Name)}</div></header>
+<div class=""meta"">شناسه پرونده PROGE: {E(tracking)}<br>به نام متقاضی: {E(a.Name)}</div></header>
 <section class=""body""><div class=""notice"">رسید بایگانی داخلی PROGE است؛ تا زمانی که شماره و پاسخ تأیید واقعی سامانه ثبت نشده، این برگه تأییدیه رسمی NSIA محسوب نمی‌شود.</div>
 <div class=""grid"">{body}</div></section>
 <div class=""stamp"">دفتر خدمات اینترنتی<br>نسخه بایگانی<br>PROGE</div>
@@ -174,7 +174,7 @@ public static class ReceiptExporter
             DrawText(dc, "قابل پیگیری\nاز سامانه\nتأیید نشده", 21, Brushes.White, new Point(35, 48), 140, TextAlignment.Center);
             DrawText(dc, "برگه تأیید نوبت", 48, Brushes.Black, new Point(730, 35), 590, TextAlignment.Center);
             var tracking = a.Id.ToString("N")[..12].ToUpperInvariant();
-            DrawText(dc, $"به شماره پیگیری: {tracking}\nبه نام متقاضی: {a.Name}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
+            DrawText(dc, $"شناسه پرونده PROGE: {tracking}\nبه نام متقاضی: {a.Name}", 31, purple, new Point(1050, 40), 930, TextAlignment.Right);
             dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(235, 235, 235)), 2), new Point(70, 260), new Point(1978, 260));
             DrawText(dc, "رسید بایگانی داخلی PROGE است؛ تأییدیه رسمی سامانه NSIA نیست مگر شماره تأیید واقعی ثبت شده باشد.", 22,
                 new SolidColorBrush(Color.FromRgb(110, 75, 0)), new Point(90, 280), 1860, TextAlignment.Right);
@@ -227,7 +227,7 @@ public static class ReceiptExporter
 <circle cx=""105"" cy=""95"" r=""82"" fill=""#050505""/>
 <g fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""21"" text-anchor=""middle""><text x=""105"" y=""78"">قابل پیگیری</text><text x=""105"" y=""108"">از سامانه</text><text x=""105"" y=""138"" fill=""#18a34a"">تأیید نشده</text></g>
 <text x=""1024"" y=""82"" font-family=""Tahoma,sans-serif"" font-size=""48"" text-anchor=""middle"" font-weight=""bold"">برگه تأیید نوبت</text>
-<text x=""1980"" y=""60"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">به شماره پیگیری: ....................</text>
+<text x=""1980"" y=""60"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">شناسه پرونده PROGE: ....................</text>
 <text x=""1980"" y=""112"" font-family=""Tahoma,sans-serif"" font-size=""31"" text-anchor=""end"" fill=""#5514c8"">به اسم خانم/آقای: ........................ نوبت دریافت شد</text>
 <rect x=""0"" y=""1340"" width=""2048"" height=""103"" fill=""#2100ef""/>
 <text x=""1980"" y=""1405"" fill=""white"" font-family=""Tahoma,sans-serif"" font-size=""43"" text-anchor=""end"">دفتر خدماتی نوبت‌گیری تثبیت هویت ویژه</text>
