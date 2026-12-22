@@ -15,7 +15,13 @@
 ## دیتابیس
 - دیتابیس تازه: محتوای schema.sql را یک‌بار اجرا کنید؛ migration جداگانه لازم نیست.
 - دیتابیس قدیمی: ابتدا migrations/0002_agent_and_settings.sql، سپس migrations/0003_atomic_queue_leases.sql، migrations/0004_sync_tombstones.sql و در پایان migrations/0005_full_nsia_form.sql را هرکدام فقط یک‌بار اجرا کنید.
-- پس از اجرای migrationها، Worker را Deploy کنید.
+- برای دیتابیس فعلی، migration جدید فرم کامل NSIA را با دستور زیر اجرا کنید:
+
+```powershell
+npx wrangler@latest d1 execute proge-applicants --remote --file=web/migrations/0005_full_nsia_form.sql
+```
+
+پس از اجرای migrationها، Worker را Deploy کنید.
 
 ## Deploy از پوشه اصلی مخزن
 پس از نصب Node.js، از ریشه مخزن اجرا کنید:
