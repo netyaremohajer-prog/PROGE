@@ -949,7 +949,7 @@ public partial class MainWindow : Window
         var executable = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
             throw new InvalidOperationException("مسیر فایل اجرایی PROGE برای اجرای خودکار پیدا نشد.");
-        key.SetValue(valueName, $"\\"{executable}\\"");
+        key.SetValue(valueName, "\"" + executable + "\"");
     }
 
     private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
