@@ -623,13 +623,19 @@ public partial class MainWindow : Window
         BrowserStatus.Text = "نشست Edge داخلی آماده است.";
     }
 
-    private void StartMonitoring_Click(object sender, RoutedEventArgs e)
+    private async void StartMonitoring_Click(object sender, RoutedEventArgs e)
     {
         _store.MonitoringEnabled = true;
         SaveStore();
         ShowPage("Monitor");
         AutomationStatus.Text = "پایش فعال شد؛ پرونده‌ها فقط از زمان مجاز هر شهر و با یک نشست پردازش می‌شوند.";
-        _ = EnsureAutomationBrowserAsync();
+        try { await EnsureAutomationBrowserAsync(); }
+        catch (Exception ex)
+        {
+            _store.MonitoringEnabled = false;
+            SaveStore();
+            AutomationStatus.Text = "راه‌اندازی مرورگر داخلی ناموفق بود؛ پایش برای جلوگیری از پردازش ناقص متوقف شد: " + ex.Message;
+        }
     }
 
     private void PauseMonitoring_Click(object sender, RoutedEventArgs e)
