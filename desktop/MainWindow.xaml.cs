@@ -137,7 +137,7 @@ public partial class MainWindow : Window
         if (_visibleQueue.Count > 0 && QueueGrid.SelectedItem is null) QueueGrid.SelectedIndex = 0;
 
         TotalCount.Text = all.Count.ToString("N0");
-        QueueCount.Text = all.Count(x => x.Status == "در صف").ToString("N0");
+        QueueCount.Text = all.Count(x => x.Status is "در صف" or "در حال پردازش").ToString("N0");
         DoneCount.Text = all.Count(x => x.Status == "نوبت ثبت شد").ToString("N0");
         ErrorCount.Text = all.Count(x => x.Status == "خطا").ToString("N0");
         ApplicantsGrid.Items.Refresh();
