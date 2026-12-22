@@ -841,11 +841,12 @@ public partial class MainWindow : Window
         const string script = @"(() => {
             const form = document.querySelector('.appointment-form');
             if (!form) return JSON.stringify({state:'invalid',error:'فرم اصلی NSIA پیدا نشد'});
-            const captchaCandidates = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey],iframe[src*=""recaptcha""],iframe[src*=""hcaptcha""],iframe[src*=""challenges.cloudflare.com""]')];
+            const captchaCandidates = [...document.querySelectorAll('.g-recaptcha,.h-captcha,.cf-turnstile,[data-sitekey],iframe[src*=""recaptcha""],iframe[src*=""hcaptcha""],iframe[src*=""challenges.cloudflare.com""],img[src*=""captcha"" i],input[name*=""captcha"" i],input[id*=""captcha"" i],input[placeholder*=""captcha"" i]')];
             const captchaWidget = captchaCandidates.some(el => { const r=el.getBoundingClientRect(),s=getComputedStyle(el); return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'; });
             const tokens = ['g-recaptcha-response','h-captcha-response','cf-turnstile-response']
                 .map(n => document.querySelector('[name=""' + n + '""]')?.value || '')
-                .some(v => v.trim().length > 0);
+                .some(v => v.trim().length > 0)
+                || [...document.querySelectorAll('input[name*=""captcha"" i],input[id*=""captcha"" i],input[placeholder*=""captcha"" i]')].some(el => el.value.trim().length > 0);
             if (captchaWidget && !tokens) return JSON.stringify({state:'waiting-captcha'});
             if (!form.reportValidity()) return JSON.stringify({state:'invalid',error:'اعتبارسنجی فرم ناموفق است؛ اطلاعات را بررسی کنید.'});
             const btn = document.getElementById('submitAppointment')
