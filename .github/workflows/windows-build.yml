@@ -26,7 +26,7 @@ jobs:
         shell: pwsh
         run: |
           $html = Get-Content web/index.html -Raw
-          $match = [regex]::Match($html, '<script>([\\s\\S]*?)</script>')
+          $match = [regex]::Match($html, '<script>([\s\S]*?)</script>')
           if (-not $match.Success) { throw 'web/index.html script not found' }
           Set-Content -Path web/ui-check.mjs -Value $match.Groups[1].Value
           node --check web/ui-check.mjs
