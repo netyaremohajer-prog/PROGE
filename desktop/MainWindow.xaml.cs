@@ -941,7 +941,7 @@ public partial class MainWindow : Window
 
     private static void ApplyWindowsStartup(bool enabled)
     {
-        const string keyPath = @"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+        const string keyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string valueName = "PROGE";
         using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
         if (key is null) throw new InvalidOperationException("تنظیم اجرای خودکار ویندوز در رجیستری قابل دسترسی نیست.");
@@ -949,7 +949,7 @@ public partial class MainWindow : Window
         var executable = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
             throw new InvalidOperationException("مسیر فایل اجرایی PROGE برای اجرای خودکار پیدا نشد.");
-        key.SetValue(valueName, $"\\\"{executable}\\\"");
+        key.SetValue(valueName, $"\\"{executable}\\"");
     }
 
     private void ScheduleCloudSync() { if (!string.IsNullOrWhiteSpace(_agentToken)) _ = SyncCloudAsync(false); }
