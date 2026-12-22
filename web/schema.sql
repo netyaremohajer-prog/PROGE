@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS applicants (
   national_id TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
+  form_data TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'در انتظار',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT '',
