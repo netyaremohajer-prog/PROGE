@@ -30,6 +30,8 @@ npx wrangler@latest d1 execute proge-applicants --remote --file=web/migrations/0
 ```
 اگر migrationهای قبلی اجرا نشده‌اند، همه را به ترتیب بالا اجرا کنید.
 
+وضعیت حساب Cloudflare متصل به این پروژه در ۲۲ دسامبر ۲۰۲۶: migrationهای `0006` و `0007` اجرا و وجود جدول‌های `auth_rate_limits` و `applicant_documents` تأیید شده است. در همان دیتابیس دوباره نیازی به اجرای این دو فایل نیست؛ برای دیتابیس جدید یا جداگانه طبق فهرست بالا اجرا کنید.
+
 ## فضای خصوصی مدارک R2
 ابتدا در Cloudflare Dashboard، محصول R2 را برای حساب فعال کنید؛ اگر R2 فعال نباشد، ساخت bucket از API/CLI با خطای فعال‌سازی متوقف می‌شود. سپس از ریشه مخزن:
 ```powershell
