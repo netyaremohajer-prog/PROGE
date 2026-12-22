@@ -1713,7 +1713,7 @@ public partial class MainWindow : Window
                 if (remoteIsNewer)
                 {
                     local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
-                    local.Note = remote.Notes; local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
+                    local.Note = remote.Notes; if (local.CloudQueueEnabled) local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
                     local.UpdatedAt = remoteUpdated;
                     changed = true;
                 }
