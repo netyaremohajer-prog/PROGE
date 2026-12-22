@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     private string _agentToken = "";
     private Guid? _editingId;
     private bool _syncing;
+    private string? _activeCloudClaimId;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -78,7 +79,7 @@ public partial class MainWindow : Window
         AutoQueueCheck.IsChecked = _store.AutoQueue;
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
-        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await SyncCloudAsync(false); };
+        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
     }
 
@@ -132,7 +133,7 @@ public partial class MainWindow : Window
             _visibleApplicants.Add(item);
 
         _visibleQueue.Clear();
-        foreach (var item in all.Where(x => x.Status == "در صف")) _visibleQueue.Add(item);
+        foreach (var item in all.Where(x => x.Status is "در صف" or "در حال پردازش")) _visibleQueue.Add(item);
         if (_visibleQueue.Count > 0 && QueueGrid.SelectedItem is null) QueueGrid.SelectedIndex = 0;
 
         TotalCount.Text = all.Count.ToString("N0");
@@ -277,28 +278,111 @@ public partial class MainWindow : Window
         ScheduleCloudSync();
     }
 
-    private void Complete_Click(object sender, RoutedEventArgs e)
+    private async void Complete_Click(object sender, RoutedEventArgs e)
     {
         if (QueueGrid.SelectedItem is not Applicant a) { MessageBox.Show("پرونده‌ای از صف انتخاب کنید."); return; }
         if (MessageBox.Show($"آیا نتیجه موفق پرونده «{a.Name}» را تأیید می‌کنید؟", "تأیید اپراتور", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (_activeCloudClaimId == a.Id.ToString() && !await SetCloudClaimStatusAsync(a.Id, "موفق")) return;
         a.Status = "نوبت ثبت شد";
         a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
-        QueueStatus.Text = _visibleQueue.Count == 0 ? "صف خالی است." : $"پرونده بعدی: {_visibleQueue[0].Name}";
+        QueueStatus.Text = _visibleQueue.Count == 0 ? "صف محلی خالی است؛ دریافت پرونده ابری بعدی..." : $"پرونده بعدی: {_visibleQueue[0].Name}";
         ScheduleCloudSync();
+        if (_store.AutoQueue) await ClaimNextCloudApplicantAsync(false);
     }
 
-    private void RemoveQueue_Click(object sender, RoutedEventArgs e)
+    private async void RemoveQueue_Click(object sender, RoutedEventArgs e)
     {
         if (QueueGrid.SelectedItem is not Applicant a) return;
+        if (_activeCloudClaimId == a.Id.ToString() && !await SetCloudClaimStatusAsync(a.Id, "متوقف")) return;
         a.Status = "متوقف";
         a.UpdatedAt = DateTimeOffset.UtcNow;
         SaveStore();
         Refresh();
         if (_visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
         ScheduleCloudSync();
+    }
+
+    private async void ClaimNextCloud_Click(object sender, RoutedEventArgs e) => await ClaimNextCloudApplicantAsync(true);
+
+    private async Task ClaimNextCloudApplicantAsync(bool showMessage)
+    {
+        if (string.IsNullOrWhiteSpace(_agentToken)) { if (showMessage) MessageBox.Show("ابتدا توکن Agent را در تنظیمات وارد و ذخیره کنید."); return; }
+        if (!string.IsNullOrWhiteSpace(_activeCloudClaimId)) { if (showMessage) MessageBox.Show("یک پرونده ابری در حال پردازش است."); return; }
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", leaseSeconds = 180 });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
+            using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
+            var item = doc.RootElement.GetProperty("item");
+            if (item.ValueKind == JsonValueKind.Null)
+            {
+                QueueStatus.Text = "صف ابری خالی است.";
+                if (showMessage) MessageBox.Show("در حال حاضر پرونده آماده‌ای در صف ابری وجود ندارد.");
+                return;
+            }
+            var idText = item.GetProperty("id").GetString() ?? "";
+            if (!Guid.TryParse(idText, out var claimedId)) throw new InvalidDataException("شناسه پرونده ابری معتبر نیست.");
+            _activeCloudClaimId = idText;
+            await SyncCloudAsync(false);
+            var applicant = _store.Applicants.FirstOrDefault(x => x.Id == claimedId);
+            if (applicant is not null)
+            {
+                ShowPage("Queue");
+                QueueGrid.SelectedItem = applicant;
+                QueueGrid.ScrollIntoView(applicant);
+                QueueStatus.Text = $"پرونده «{applicant.Name}» به این Agent واگذار شد؛ پس از انجام مجاز کار، نتیجه را تأیید کنید.";
+            }
+            if (showMessage) MessageBox.Show("پرونده بعدی از صف ابری دریافت شد.");
+        }
+        catch (Exception ex)
+        {
+            _activeCloudClaimId = null;
+            QueueStatus.Text = "خطا در دریافت پرونده ابری.";
+            if (showMessage) MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task<bool> SetCloudClaimStatusAsync(Guid id, string status)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, _store.WorkerUrl + "/api/agent/applicants/" + id);
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", status });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) throw new HttpRequestException($"ثبت نتیجه در صف ابری ناموفق بود: {(int)response.StatusCode}");
+            _activeCloudClaimId = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    private async Task RenewActiveLeaseAsync()
+    {
+        if (!Guid.TryParse(_activeCloudClaimId, out var id) || string.IsNullOrWhiteSpace(_agentToken)) return;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/renew");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(new { agentId = "desktop-main", applicantId = id.ToString(), leaseSeconds = 180 });
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                _activeCloudClaimId = null;
+                QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ برای جلوگیری از پردازش هم‌زمان، ادامه متوقف شد.";
+            }
+        }
+        catch { StatusText.Text = "● تمدید مالکیت صف ابری ناموفق بود"; }
     }
 
     private void Browser_Click(object sender, RoutedEventArgs e)
@@ -396,7 +480,7 @@ public partial class MainWindow : Window
             var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             string CloudStatus(string s) => s switch { "در صف" => "در انتظار", "نوبت ثبت شد" => "موفق", _ => s };
             string LocalStatus(string s) => s switch { "در انتظار" => "در صف", "موفق" => "نوبت ثبت شد", _ => s };
-            var payload = _store.Applicants.Select(a => new CloudApplicant
+            var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
             {
                 Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
                 Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
