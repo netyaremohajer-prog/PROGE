@@ -417,9 +417,10 @@ public partial class MainWindow : Window
             return;
         }
         var html = Path.Combine(item.Folder, "receipt.html");
+        if (!File.Exists(html)) html = Path.Combine(item.Folder, "nsia-response.html");
         if (!File.Exists(html))
         {
-            MessageBox.Show("فایل HTML رسید در این پوشه وجود ندارد.", "بایگانی رسید", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("فایل HTML رسید یا پاسخ NSIA در این پوشه وجود ندارد.", "بایگانی رسید", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         Process.Start(new ProcessStartInfo(html) { UseShellExecute = true });
@@ -1067,9 +1068,24 @@ public partial class MainWindow : Window
         SaveStore();
         Refresh();
         await ReleaseActiveCloudClaimAsync(applicant.Id, confirmed ? "موفق" : "خطا");
+        var folder = GetReceiptFolderPath(applicant);
         try
         {
-            var folder = ReceiptExporter.Export(applicant, ReceiptRoot);
+            folder = ReceiptExporter.Export(applicant, ReceiptRoot);
+        }
+        catch (Exception exportError)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                await File.WriteAllTextAsync(Path.Combine(folder, "receipt-export-error.txt"),
+                    exportError.Message, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+        try
+        {
+            Directory.CreateDirectory(folder);
             var rawHtml = await AppointmentBrowser.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML");
             var responseHtml = JsonSerializer.Deserialize<string>(rawHtml) ?? rawHtml;
             await File.WriteAllTextAsync(Path.Combine(folder, "nsia-response.html"), responseHtml, new UTF8Encoding(false));
@@ -1083,8 +1099,9 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            RefreshReceiptList();
             AutomationStatus.Text = confirmed
-                ? $"شماره تأیید {confirmationNumber} دریافت شد، اما ذخیره رسید با خطا روبه‌رو شد: {ex.Message}"
+                ? $"شماره تأیید {confirmationNumber} دریافت شد، اما ذخیره پاسخ HTML/JPG با خطا روبه‌رو شد: {ex.Message}"
                 : $"شماره تأیید قابل استخراج نبود و ذخیره پاسخ نیز با خطا روبه‌رو شد: {ex.Message}";
         }
         _activeAutomationApplicantId = null;
@@ -1094,6 +1111,16 @@ public partial class MainWindow : Window
             ? $"پرونده «{applicant.Name}» با شماره تأیید {confirmationNumber} تکمیل شد؛ پرونده بعدی بررسی می‌شود."
             : $"پرونده «{applicant.Name}» نیازمند بررسی پاسخ NSIA است؛ پرونده بعدی بررسی می‌شود.";
         ScheduleCloudSync();
+    }
+
+    private string GetReceiptFolderPath(Applicant applicant)
+    {
+        var invalid = Path.GetInvalidFileNameChars().ToHashSet();
+        var safe = new string((applicant.Name ?? "").Select(ch =>
+            invalid.Contains(ch) || char.IsControl(ch) ? '_' : ch).ToArray()).Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(safe)) safe = "متقاضی";
+        if (safe.Length > 60) safe = safe[..60].Trim();
+        return Path.Combine(ReceiptRoot, safe + "_" + applicant.Id.ToString("N"));
     }
 
     private void MarkApplicantForReview(Applicant applicant, string reason)
