@@ -1,0 +1,1 @@
+ALTER TABLE applicants ADD COLUMN form_data TEXT NOT NULL DEFAULT '{}';
