@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate Cloudflare Worker JavaScript
+        shell: pwsh
+        run: |
+          Copy-Item web/worker.js web/worker.mjs
+          node --check web/worker.mjs
       - name: Restore
         run: dotnet restore desktop/PROGE.Desktop.csproj
       - name: Build
