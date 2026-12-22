@@ -1,1 +1,35 @@
-CREATE TABLE IF NOT EXISTS applicants(id TEXT PRIMARY KEY,full_name TEXT NOT NULL,city TEXT NOT NULL DEFAULT 'مشهد',national_id TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'در انتظار',created_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS idx_applicants_status_id ON applicants(status,id);
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS applicants (
+  id TEXT PRIMARY KEY,
+  full_name TEXT NOT NULL,
+  city TEXT NOT NULL DEFAULT 'مشهد' CHECK(city IN ('مشهد','زاهدان')),
+  national_id TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'در انتظار',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_applicants_status_created
+  ON applicants(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_applicants_city_status
+  ON applicants(city, status);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_status (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'offline',
+  details TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_status_seen
+  ON agent_status(last_seen);
