@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
+        UpdateDocumentOptions();
         ApplicantsGrid.ItemsSource = _visibleApplicants;
         QueueGrid.ItemsSource = _visibleQueue;
         ScheduleInput.Text = _store.Schedule;
@@ -246,8 +247,8 @@ public partial class MainWindow : Window
         NoteInput.Text = a.Note;
         _selectedDocumentPath = a.DocumentPath;
         DocumentPathText.Text = string.IsNullOrWhiteSpace(a.DocumentPath) ? "فایلی انتخاب نشده" : Path.GetFileName(a.DocumentPath);
-        LoadNsiaFormData(a.FormData ?? new(StringComparer.OrdinalIgnoreCase));
         CityInput.SelectedIndex = a.City == "زاهدان" ? 1 : 0;
+        LoadNsiaFormData(a.FormData ?? new(StringComparer.OrdinalIgnoreCase));
         SaveApplicantButton.Content = "ذخیره تغییرات";
         CancelEditButton.Visibility = Visibility.Visible;
         ShowPage("Applicants");
@@ -591,6 +592,21 @@ public partial class MainWindow : Window
         catch { StatusText.Text = "● پنل وب در دسترس نیست"; }
     }
 
+
+    private void CityInput_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateDocumentOptions();
+
+    private void UpdateDocumentOptions()
+    {
+        if (DocumentKindInput is null) return;
+        var selected = SelectedComboValue(DocumentKindInput);
+        var options = SelectedCity() == "زاهدان"
+            ? new[] { "خانوار پاسپورت" }
+            : new[] { "خانوار پاسپورت", "امایش کارت", "سرشمېرنې ورقه", "داستوګنې پاسپورټ" };
+        DocumentKindInput.Items.Clear();
+        DocumentKindInput.Items.Add(new ComboBoxItem { Content = "انتخاب نوع مدرک" });
+        foreach (var option in options) DocumentKindInput.Items.Add(new ComboBoxItem { Content = option });
+        SetComboValue(DocumentKindInput, selected);
+    }
 
     private Dictionary<string, string> ReadNsiaFormData() => new(StringComparer.OrdinalIgnoreCase)
     {
