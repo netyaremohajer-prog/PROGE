@@ -54,6 +54,8 @@ public sealed class Store
     public int RetryMinutes { get; set; } = 3;
     public bool AutoQueue { get; set; } = true;
     public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
+    public string AgentId { get; set; } = Guid.NewGuid().ToString("N");
+    public string ActiveCloudClaimId { get; set; } = "";
 }
 
 public partial class MainWindow : Window
@@ -77,6 +79,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         _file = Path.Combine(_directory, "data.json");
         LoadStore();
+        _agentToken = LoadAgentToken();
+        _activeCloudClaimId = _store.ActiveCloudClaimId;
         UpdateDocumentOptions();
         ApplicantsGrid.ItemsSource = _visibleApplicants;
         QueueGrid.ItemsSource = _visibleQueue;
@@ -122,9 +126,35 @@ public partial class MainWindow : Window
         }
     }
 
+    private string AgentTokenPath => Path.Combine(_directory, "agent.token");
+
+    private string LoadAgentToken()
+    {
+        try
+        {
+            if (!File.Exists(AgentTokenPath)) return "";
+            var protectedBytes = Convert.FromBase64String(File.ReadAllText(AgentTokenPath).Trim());
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser));
+        }
+        catch
+        {
+            try { File.Move(AgentTokenPath, AgentTokenPath + ".unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true); } catch { }
+            return "";
+        }
+    }
+
+    private void SaveAgentToken(string token)
+    {
+        Directory.CreateDirectory(_directory);
+        if (string.IsNullOrWhiteSpace(token)) { if (File.Exists(AgentTokenPath)) File.Delete(AgentTokenPath); return; }
+        var protectedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
+        File.WriteAllText(AgentTokenPath, Convert.ToBase64String(protectedBytes), new UTF8Encoding(false));
+    }
+
     private void SaveStore()
     {
         Directory.CreateDirectory(_directory);
+        _store.ActiveCloudClaimId = _activeCloudClaimId ?? "";
         var temp = _file + ".tmp";
         var json = JsonSerializer.Serialize(_store, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(temp, json, new UTF8Encoding(false));
@@ -362,7 +392,7 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", leaseSeconds = 180 });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180 });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
             using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
@@ -376,6 +406,8 @@ public partial class MainWindow : Window
             var idText = item.GetProperty("id").GetString() ?? "";
             if (!Guid.TryParse(idText, out var claimedId)) throw new InvalidDataException("شناسه پرونده ابری معتبر نیست.");
             _activeCloudClaimId = idText;
+            _store.ActiveCloudClaimId = idText;
+            SaveStore();
             await SyncCloudAsync(false);
             var applicant = _store.Applicants.FirstOrDefault(x => x.Id == claimedId);
             if (applicant is not null)
@@ -401,10 +433,12 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Patch, _store.WorkerUrl + "/api/agent/applicants/" + id);
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", status });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, status });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"ثبت نتیجه در صف ابری ناموفق بود: {(int)response.StatusCode}");
             _activeCloudClaimId = null;
+            _store.ActiveCloudClaimId = "";
+            SaveStore();
             return true;
         }
         catch (Exception ex)
@@ -421,11 +455,13 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/renew");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = "desktop-main", applicantId = id.ToString(), leaseSeconds = 180 });
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, applicantId = id.ToString(), leaseSeconds = 180 });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 _activeCloudClaimId = null;
+                _store.ActiveCloudClaimId = "";
+                SaveStore();
                 QueueStatus.Text = "مالکیت پرونده ابری منقضی شد؛ برای جلوگیری از پردازش هم‌زمان، ادامه متوقف شد.";
             }
         }
@@ -507,7 +543,12 @@ public partial class MainWindow : Window
         _store.RetryMinutes = minutes;
         _store.AutoQueue = AutoQueueCheck.IsChecked == true;
         _store.WorkerUrl = uri.ToString().TrimEnd('/');
-        _agentToken = AgentTokenInput.Password.Trim();
+        if (!string.IsNullOrWhiteSpace(AgentTokenInput.Password))
+        {
+            _agentToken = AgentTokenInput.Password.Trim();
+            SaveAgentToken(_agentToken);
+            AgentTokenInput.Clear();
+        }
         SaveStore();
         await SendHeartbeatAsync();
         await SyncCloudAsync(true);
