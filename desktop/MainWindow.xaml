@@ -218,6 +218,16 @@
        <TextBox x:Name="ScheduleZahedanInput" Text="08:00" Width="150" HorizontalAlignment="Left"/>
        <TextBlock Text="فاصله بررسی مجدد (دقیقه)" Foreground="#718096"/>
        <TextBox x:Name="RetryInput" Text="3" Width="150" HorizontalAlignment="Left"/>
+       <Expander Header="مختصات و ابعاد مستقل چهار مرورگر" IsExpanded="False" Margin="4,12,4,8">
+        <StackPanel>
+         <TextBlock Text="مقادیر برحسب پیکسل و از گوشه بالای چپ نمایشگر اصلی هستند؛ روی نمایشگر کوچک‌تر، اندازه به محدوده قابل مشاهده محدود می‌شود." Foreground="#718096" TextWrapping="Wrap" Margin="4,6"/>
+         <WrapPanel Margin="2"><TextBlock Text="Edge" Width="80" VerticalAlignment="Center"/><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="EdgeXInput" Width="65" Text="0"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="EdgeYInput" Width="65" Text="0"/><TextBlock Text="عرض" VerticalAlignment="Center"/><TextBox x:Name="EdgeWInput" Width="65" Text="960"/><TextBlock Text="ارتفاع" VerticalAlignment="Center"/><TextBox x:Name="EdgeHInput" Width="65" Text="540"/></WrapPanel>
+         <WrapPanel Margin="2"><TextBlock Text="Firefox" Width="80" VerticalAlignment="Center"/><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="FirefoxXInput" Width="65" Text="960"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="FirefoxYInput" Width="65" Text="0"/><TextBlock Text="عرض" VerticalAlignment="Center"/><TextBox x:Name="FirefoxWInput" Width="65" Text="960"/><TextBlock Text="ارتفاع" VerticalAlignment="Center"/><TextBox x:Name="FirefoxHInput" Width="65" Text="540"/></WrapPanel>
+         <WrapPanel Margin="2"><TextBlock Text="Chrome" Width="80" VerticalAlignment="Center"/><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="ChromeXInput" Width="65" Text="0"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="ChromeYInput" Width="65" Text="540"/><TextBlock Text="عرض" VerticalAlignment="Center"/><TextBox x:Name="ChromeWInput" Width="65" Text="960"/><TextBlock Text="ارتفاع" VerticalAlignment="Center"/><TextBox x:Name="ChromeHInput" Width="65" Text="540"/></WrapPanel>
+         <WrapPanel Margin="2"><TextBlock Text="Opera" Width="80" VerticalAlignment="Center"/><TextBlock Text="X" VerticalAlignment="Center"/><TextBox x:Name="OperaXInput" Width="65" Text="960"/><TextBlock Text="Y" VerticalAlignment="Center"/><TextBox x:Name="OperaYInput" Width="65" Text="540"/><TextBlock Text="عرض" VerticalAlignment="Center"/><TextBox x:Name="OperaWInput" Width="65" Text="960"/><TextBlock Text="ارتفاع" VerticalAlignment="Center"/><TextBox x:Name="OperaHInput" Width="65" Text="540"/></WrapPanel>
+         <Button Content="اعمال چیدمان به مرورگرهای باز" Click="ArrangeAllBrowsers_Click" HorizontalAlignment="Left" Margin="4,8"/>
+        </StackPanel>
+       </Expander>
        <CheckBox x:Name="AutoQueueCheck" Content="انتخاب خودکار پرونده بعدی پس از ثبت موفق" IsChecked="True" Margin="8,12"/>
        <CheckBox x:Name="StartWithWindowsCheck" Content="اجرای خودکار PROGE هنگام ورود به ویندوز (برای پایش پیوسته در زمان روشن بودن رایانه)" Margin="8,4"/>
        <Button Content="ذخیره تنظیمات" Click="SaveSettings_Click" HorizontalAlignment="Left" Background="#2563EB" Foreground="White"/>
