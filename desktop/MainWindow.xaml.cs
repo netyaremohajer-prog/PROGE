@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
+using Microsoft.Win32;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
@@ -114,6 +116,7 @@ public partial class MainWindow : Window
         _automationTimer.Tick += AutomationTimer_Tick;
         _automationTimer.Start();
         _localMonitorTimer.Start();
+        if (_store.MonitoringEnabled) _ = EnsureAutomationBrowserAsync();
         UpdateLocalBrowserMonitor();
     }
 
@@ -122,7 +125,19 @@ public partial class MainWindow : Window
         if (!File.Exists(_file)) return;
         try
         {
-            var loaded = JsonSerializer.Deserialize<Store>(File.ReadAllText(_file));
+            var fileText = File.ReadAllText(_file);
+            using (var envelope = JsonDocument.Parse(fileText))
+            {
+                if (envelope.RootElement.ValueKind == JsonValueKind.Object
+                    && envelope.RootElement.TryGetProperty("Protected", out var protectedFlag)
+                    && protectedFlag.ValueKind == JsonValueKind.True)
+                {
+                    var cipher = Convert.FromBase64String(envelope.RootElement.GetProperty("Payload").GetString() ?? "");
+                    var plain = ProtectedData.Unprotect(cipher, Encoding.UTF8.GetBytes("PROGE:data.json:v1"), DataProtectionScope.CurrentUser);
+                    fileText = Encoding.UTF8.GetString(plain);
+                }
+            }
+            var loaded = JsonSerializer.Deserialize<Store>(fileText);
             if (loaded is not null) _store = loaded;
             _store.Applicants ??= [];
             _store.DeletedApplicantIds ??= [];
@@ -134,9 +149,9 @@ public partial class MainWindow : Window
                 if (item.UpdatedAt == default) item.UpdatedAt = item.CreatedAt;
                 if (item.Status is "در حال پردازش" or "در انتظار CAPTCHA")
                 {
-                    item.Status = "در صف";
-                    item.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(1);
-                    AppendApplicantNote(item, "برنامه هنگام پردازش بسته یا راه‌اندازی مجدد شد؛ پرونده برای تلاش مجدد به صف برگشت.");
+                    item.Status = "نیازمند بررسی";
+                    item.NextAttemptAt = null;
+                    AppendApplicantNote(item, "برنامه هنگام ارسال/تأیید فرم بسته یا راه‌اندازی مجدد شد؛ نتیجه سامانه نامشخص است. برای جلوگیری از ثبت تکراری، پرونده به‌صورت خودکار ارسال مجدد نمی‌شود و ابتدا باید نتیجه در NSIA بررسی شود.");
                 }
             }
         }
@@ -158,7 +173,9 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_directory);
         var temp = _file + ".tmp";
         var json = JsonSerializer.Serialize(_store, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(temp, json, new UTF8Encoding(false));
+        var cipher = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), Encoding.UTF8.GetBytes("PROGE:data.json:v1"), DataProtectionScope.CurrentUser);
+        var envelope = JsonSerializer.Serialize(new { Protected = true, Payload = Convert.ToBase64String(cipher) });
+        File.WriteAllText(temp, envelope, new UTF8Encoding(false));
         File.Move(temp, _file, true);
     }
 
