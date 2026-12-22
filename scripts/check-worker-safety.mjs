@@ -26,6 +26,7 @@ assert(claimRoute.includes("status='نیازمند بررسی'"), "Expired claim
 const claimSelector = claimRoute.slice(claimRoute.indexOf("WHERE id=(SELECT"));
 assert(claimSelector.includes("status='در انتظار'") && !claimSelector.includes("status='در حال پردازش' AND lease_until IS NOT NULL"), "Expired/uncertain claims must not be auto-retried.");
 assert(syncRoute.includes('if(status==="در حال پردازش")status="نیازمند بررسی"'), "Unowned processing status must not be reintroduced by sync.");
+assert(syncRoute.includes("applicants.status IN ('جدید','نیازمند بررسی','خطا','متوقف')"), "Explicit requeue after operator review must work despite clock skew.");
 
 assert(worker.includes('if(p==="/api/agent/settings"&&req.method==="GET")'), "Agent settings GET route missing.");
 assert(worker.includes('if(p==="/api/agent/settings"&&req.method==="PUT")'), "Agent settings PUT route missing.");
