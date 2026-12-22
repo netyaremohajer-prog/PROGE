@@ -6,8 +6,8 @@ const boundary = worker.indexOf("\nconst time=");
 if (!worker.startsWith("const PAGE=") || boundary < 0) {
   throw new Error("Worker PAGE declaration was not found.");
 }
-const declaration = worker.slice(0, boundary);
-const encoded = declaration.slice("const PAGE=".length, -1);
+const declaration = worker.slice(0, boundary).trimEnd();
+const encoded = declaration.slice("const PAGE=".length).replace(/;$/, "");
 let embedded;
 try {
   embedded = JSON.parse(encoded);
