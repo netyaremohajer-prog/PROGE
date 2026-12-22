@@ -863,7 +863,11 @@ public partial class MainWindow : Window
         try
         {
             await EnsureAutomationBrowserAsync();
-            if (!string.IsNullOrWhiteSpace(_agentToken)) await SyncCloudAsync(false);
+            if (!string.IsNullOrWhiteSpace(_agentToken))
+            {
+                for (var wait = 0; _syncing && wait < 300; wait++) await Task.Delay(100);
+                if (!_syncing) await SyncCloudAsync(false);
+            }
             _store.MonitoringEnabled = true;
             SaveStore();
             ShowPage("Monitor");
