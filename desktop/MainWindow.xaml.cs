@@ -709,21 +709,35 @@ public partial class MainWindow : Window
         if (_activeAutomationApplicantId is not Guid id || !_store.MonitoringEnabled || _resultHandled) return;
         if (!e.IsSuccess)
         {
+            var wasSubmitted = _submissionTriggered;
             CleanupDecryptedDocument();
-            await ReleaseActiveCloudClaimAsync(id, "در انتظار");
             var interrupted = _store.Applicants.FirstOrDefault(x => x.Id == id);
-            if (interrupted is not null)
+            if (wasSubmitted)
             {
-                interrupted.Status = "در صف";
-                interrupted.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
-                interrupted.UpdatedAt = DateTimeOffset.UtcNow;
-                AppendApplicantNote(interrupted, $"بارگذاری صفحه/اتصال اینترنت ناموفق بود؛ تلاش مجدد در {interrupted.NextAttemptAt:yyyy/MM/dd HH:mm} برنامه‌ریزی شد. خطا: {e.WebErrorStatus}");
-                SaveStore(); Refresh(); ScheduleCloudSync();
+                // A failed navigation after clicking submit is ambiguous: NSIA may have accepted the POST.
+                // Never retry automatically, otherwise the same applicant could receive duplicate appointments.
+                await ReleaseActiveCloudClaimAsync(id, "خطا");
+                if (interrupted is not null)
+                    MarkApplicantForReview(interrupted, $"اتصال پس از ارسال فرم قطع شد و نتیجه NSIA نامشخص است؛ پیش از هر تلاش مجدد، سامانه را دستی بررسی کنید. خطای مرورگر: {e.WebErrorStatus}");
+                AutomationStatus.Text = "ارتباط پس از ارسال قطع شد؛ برای جلوگیری از نوبت تکراری، پرونده به بررسی انسانی منتقل شد و خودکار تکرار نمی‌شود.";
+            }
+            else
+            {
+                await ReleaseActiveCloudClaimAsync(id, "در انتظار");
+                if (interrupted is not null)
+                {
+                    interrupted.Status = "در صف";
+                    interrupted.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
+                    interrupted.UpdatedAt = DateTimeOffset.UtcNow;
+                    AppendApplicantNote(interrupted, $"بارگذاری اولیه صفحه/اتصال اینترنت ناموفق بود؛ تلاش مجدد در {interrupted.NextAttemptAt:yyyy/MM/dd HH:mm} برنامه‌ریزی شد. خطا: {e.WebErrorStatus}");
+                    SaveStore(); Refresh(); ScheduleCloudSync();
+                }
+                AutomationStatus.Text = "بارگذاری اولیه فرم ناموفق بود؛ همان پرونده با فاصله مجاز دوباره تلاش خواهد شد.";
             }
             _activeAutomationApplicantId = null;
             _preparedApplicantId = null;
             _submissionTriggered = false;
-            AutomationStatus.Text = "اتصال به سامانه یا بارگذاری صفحه ناموفق بود؛ همان پرونده با فاصله مجاز دوباره تلاش خواهد شد.";
+            _resultHandled = true;
             return;
         }
         try
