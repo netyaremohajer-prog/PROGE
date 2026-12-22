@@ -402,7 +402,8 @@ public partial class MainWindow : Window
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/claim");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180 });
+            var locallyAvailable = _store.Applicants.Where(a => !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath)).Select(a => a.Id.ToString()).Take(2000).ToArray();
+            request.Content = JsonContent.Create(new { agentId = _store.AgentId, leaseSeconds = 180, availableApplicantIds = locallyAvailable });
             using var response = await Http.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new HttpRequestException($"دریافت پرونده ناموفق بود: {(int)response.StatusCode}");
             using var doc = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ صف ابری خالی است.");
