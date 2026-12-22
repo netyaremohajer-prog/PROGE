@@ -535,6 +535,12 @@ public partial class MainWindow : Window
             MessageBox.Show("برای ارسال به صف ابری، ابتدا توکن Agent را در تنظیمات ذخیره کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        var missing = GetMissingNsiaFields(applicant);
+        if (missing.Count > 0)
+        {
+            MessageBox.Show("پرونده پیش از ورود به صف ابری باید کامل شود:\n" + string.Join("\n", missing), "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(applicant.CloudDocumentKey)
             && (string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath)))
         {
