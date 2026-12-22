@@ -40,3 +40,6 @@ CREATE INDEX IF NOT EXISTS idx_agent_status_seen ON agent_status(last_seen);
 CREATE INDEX IF NOT EXISTS idx_activity_log_created ON activity_log(created_at);
 
 CREATE INDEX IF NOT EXISTS idx_applicants_claimable ON applicants(status, lease_until, created_at);
+
+CREATE TABLE IF NOT EXISTS deleted_applicants (id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_deleted_applicants_time ON deleted_applicants(deleted_at);
