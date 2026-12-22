@@ -26,6 +26,8 @@ public sealed class Applicant
     public string Status { get; set; } = "جدید";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
+    public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string DocumentPath { get; set; } = "";
 }
 
 public sealed class CloudApplicant
@@ -39,6 +41,7 @@ public sealed class CloudApplicant
     public string Status { get; set; } = "جدید";
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
+    public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
@@ -62,6 +65,8 @@ public partial class MainWindow : Window
     private Guid? _editingId;
     private bool _syncing;
     private string? _activeCloudClaimId;
+    private string _selectedDocumentPath = "";
+    private readonly DispatcherTimer _localMonitorTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
@@ -81,6 +86,9 @@ public partial class MainWindow : Window
         Refresh();
         _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
         _agentTimer.Start();
+        _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
+        _localMonitorTimer.Start();
+        UpdateLocalBrowserMonitor();
     }
 
     private void LoadStore()
@@ -92,6 +100,7 @@ public partial class MainWindow : Window
             if (loaded is not null) _store = loaded;
             _store.Applicants ??= [];
             _store.DeletedApplicantIds ??= [];
+            foreach (var item in _store.Applicants) item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
             foreach (var item in _store.Applicants)
             {
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
@@ -195,6 +204,8 @@ public partial class MainWindow : Window
             existing.NationalId = NationalIdInput.Text.Trim();
             existing.City = SelectedCity();
             existing.Note = NoteInput.Text.Trim();
+            existing.FormData = ReadNsiaFormData();
+            existing.DocumentPath = _selectedDocumentPath;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
@@ -207,6 +218,8 @@ public partial class MainWindow : Window
                 NationalId = NationalIdInput.Text.Trim(),
                 City = SelectedCity(),
                 Note = NoteInput.Text.Trim(),
+                FormData = ReadNsiaFormData(),
+                DocumentPath = _selectedDocumentPath,
                 CreatedAt = DateTimeOffset.UtcNow,
                 UpdatedAt = DateTimeOffset.UtcNow
             });
@@ -231,6 +244,9 @@ public partial class MainWindow : Window
         PhoneInput.Text = a.Phone;
         NationalIdInput.Text = a.NationalId;
         NoteInput.Text = a.Note;
+        _selectedDocumentPath = a.DocumentPath;
+        DocumentPathText.Text = string.IsNullOrWhiteSpace(a.DocumentPath) ? "فایلی انتخاب نشده" : Path.GetFileName(a.DocumentPath);
+        LoadNsiaFormData(a.FormData ?? new(StringComparer.OrdinalIgnoreCase));
         CityInput.SelectedIndex = a.City == "زاهدان" ? 1 : 0;
         SaveApplicantButton.Content = "ذخیره تغییرات";
         CancelEditButton.Visibility = Visibility.Visible;
@@ -256,6 +272,9 @@ public partial class MainWindow : Window
         PhoneInput.Clear();
         NationalIdInput.Clear();
         NoteInput.Clear();
+        _selectedDocumentPath = "";
+        DocumentPathText.Text = "فایلی انتخاب نشده";
+        LoadNsiaFormData(new(StringComparer.OrdinalIgnoreCase));
         CityInput.SelectedIndex = 0;
         SaveApplicantButton.Content = "ثبت متقاضی";
         CancelEditButton.Visibility = Visibility.Collapsed;
@@ -269,6 +288,8 @@ public partial class MainWindow : Window
     private void Enqueue_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا متقاضی را انتخاب کنید."); return; }
+        var missing = GetMissingNsiaFields(a);
+        if (missing.Count > 0) { MessageBox.Show("برای ورود به صف، اطلاعات فرم NSIA و فایل مدرک را کامل کنید:\n\n" + string.Join("، ", missing), "پرونده ناقص", MessageBoxButton.OK, MessageBoxImage.Warning); _editingId = a.Id; LoadNsiaFormData(a.FormData); _selectedDocumentPath = a.DocumentPath; DocumentPathText.Text = string.IsNullOrWhiteSpace(a.DocumentPath) ? "فایلی انتخاب نشده" : Path.GetFileName(a.DocumentPath); ShowPage("Applicants"); return; }
         if (a.Status == "در صف") { MessageBox.Show("این پرونده از قبل در صف است."); return; }
         a.Status = "در صف";
         a.UpdatedAt = DateTimeOffset.UtcNow;
@@ -483,7 +504,7 @@ public partial class MainWindow : Window
             var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
             {
                 Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
-                Notes = a.Note, Status = CloudStatus(a.Status), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                Notes = a.Note, Status = CloudStatus(a.Status), FormData = a.FormData ?? new(StringComparer.OrdinalIgnoreCase), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
@@ -513,7 +534,7 @@ public partial class MainWindow : Window
                     _store.Applicants.Add(local);
                 }
                 local.Name = remote.FullName; local.City = remote.City; local.Phone = remote.Phone; local.NationalId = remote.NationalId;
-                local.Note = remote.Notes; local.Status = LocalStatus(remote.Status);
+                local.Note = remote.Notes; local.Status = LocalStatus(remote.Status); local.FormData = remote.FormData ?? new(StringComparer.OrdinalIgnoreCase);
                 local.UpdatedAt = remoteUpdated;
                 changed = true;
             }
@@ -554,6 +575,7 @@ public partial class MainWindow : Window
                 {
                     version = "1.1.0",
                     browsers,
+                    browserDetails = GetBrowserDetails(),
                     localQueue = _store.Applicants.Count(a => a.Status == "در صف"),
                     lastHeartbeat = DateTimeOffset.Now
                 }
@@ -567,6 +589,69 @@ public partial class MainWindow : Window
                 : $"● خطای اتصال پنل ({(int)response.StatusCode})";
         }
         catch { StatusText.Text = "● پنل وب در دسترس نیست"; }
+    }
+
+
+    private Dictionary<string, string> ReadNsiaFormData() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["surname"] = SurnameInput.Text.Trim(), ["fathers_name"] = FatherNameInput.Text.Trim(),
+        ["grandfathers_name"] = GrandFatherNameInput.Text.Trim(), ["mothers_name"] = MotherNameInput.Text.Trim(),
+        ["date_of_birth"] = BirthDateInput.Text.Trim(), ["gender"] = SelectedComboValue(GenderInput),
+        ["occupation"] = SelectedComboValue(OccupationInput), ["religion"] = ReligionInput.Text.Trim(),
+        ["country"] = BirthCountryInput.Text.Trim(), ["province"] = BirthProvinceInput.Text.Trim(),
+        ["city"] = BirthCityInput.Text.Trim(), ["duration_of_residence_abroad"] = ResidenceDurationInput.Text.Trim(),
+        ["last_return_date_to_afghanistan"] = LastReturnDateInput.Text.Trim(), ["current_residenced"] = CurrentResidenceInput.Text.Trim(),
+        ["Number_of_children"] = FamilyCountInput.Text.Trim(), ["Ch_names"] = FamilyNamesInput.Text.Trim(),
+        ["marital_status"] = SelectedComboValue(MaritalStatusInput), ["mother_tongue"] = MotherTongueInput.Text.Trim(),
+        ["thumbprint"] = EthnicityInput.Text.Trim(), ["email_address"] = EmailInput.Text.Trim(),
+        ["post_address"] = PostalAddressInput.Text.Trim(), ["team"] = CityInput.SelectedIndex == 1 ? "team2" : "team3",
+        ["team_detail"] = SelectedComboValue(DocumentKindInput), ["foreign_document_number"] = ForeignDocumentNumberInput.Text.Trim(),
+        ["phone_number"] = PhoneInput.Text.Trim()
+    };
+
+    private static string SelectedComboValue(ComboBox combo) => (combo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
+    private static void SetComboValue(ComboBox combo, string? value)
+    {
+        var item = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(x => string.Equals(x.Content?.ToString(), value, StringComparison.OrdinalIgnoreCase));
+        combo.SelectedItem = item ?? combo.Items.OfType<ComboBoxItem>().FirstOrDefault();
+    }
+    private void LoadNsiaFormData(Dictionary<string, string>? data)
+    {
+        data ??= new(StringComparer.OrdinalIgnoreCase);
+        string V(string key) => data.TryGetValue(key, out var value) ? value : "";
+        SurnameInput.Text=V("surname"); FatherNameInput.Text=V("fathers_name"); GrandFatherNameInput.Text=V("grandfathers_name"); MotherNameInput.Text=V("mothers_name");
+        BirthDateInput.Text=V("date_of_birth"); SetComboValue(GenderInput,V("gender")); SetComboValue(OccupationInput,V("occupation")); ReligionInput.Text=V("religion");
+        BirthCountryInput.Text=V("country"); BirthProvinceInput.Text=V("province"); BirthCityInput.Text=V("city"); ResidenceDurationInput.Text=V("duration_of_residence_abroad");
+        LastReturnDateInput.Text=V("last_return_date_to_afghanistan"); CurrentResidenceInput.Text=V("current_residenced"); FamilyCountInput.Text=V("Number_of_children");
+        FamilyNamesInput.Text=V("Ch_names"); SetComboValue(MaritalStatusInput,V("marital_status")); MotherTongueInput.Text=V("mother_tongue"); EthnicityInput.Text=V("thumbprint");
+        EmailInput.Text=V("email_address"); PostalAddressInput.Text=V("post_address"); SetComboValue(DocumentKindInput,V("team_detail")); ForeignDocumentNumberInput.Text=V("foreign_document_number");
+    }
+    private List<string> GetMissingNsiaFields(Applicant a)
+    {
+        var d=a.FormData ?? new(StringComparer.OrdinalIgnoreCase);
+        var required=new Dictionary<string,string>{{"surname","تخلص"},{"fathers_name","نام پدر"},{"grandfathers_name","نام پدربزرگ"},{"mothers_name","نام مادر"},{"date_of_birth","تاریخ تولد"},{"gender","جنسیت"},{"occupation","شغل"},{"religion","دین"},{"country","کشور محل تولد"},{"province","ولایت تولد"},{"city","شهر تولد"},{"duration_of_residence_abroad","مدت اقامت خارج"},{"last_return_date_to_afghanistan","آخرین تاریخ ورود"},{"current_residenced","محل سکونت فعلی"},{"marital_status","وضعیت تأهل"},{"mother_tongue","زبان مادری"},{"thumbprint","قوم"},{"post_address","آدرس پستی"},{"team_detail","نوع مدرک خارجی"},{"foreign_document_number","شماره مدرک خارجی"}};
+        var missing=required.Where(x=>!d.TryGetValue(x.Key,out var v)||string.IsNullOrWhiteSpace(v)).Select(x=>x.Value).ToList();
+        if(string.IsNullOrWhiteSpace(a.Phone))missing.Add("شماره تماس");
+        if(string.IsNullOrWhiteSpace(a.DocumentPath)||!File.Exists(a.DocumentPath))missing.Add("فایل تذکره/مدرک");
+        if(d.TryGetValue("date_of_birth",out var birth)&&!string.IsNullOrWhiteSpace(birth)&&!DateTime.TryParseExact(birth,"yyyy/MM/dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))missing.Add("فرمت تاریخ تولد YYYY/MM/DD");
+        return missing;
+    }
+    private void SelectDocument_Click(object sender,RoutedEventArgs e)
+    {
+        var dialog=new Microsoft.Win32.OpenFileDialog{Title="انتخاب تصویر یا PDF تذکره/مدرک",Filter="مدارک (*.pdf;*.jpg;*.jpeg;*.png)|*.pdf;*.jpg;*.jpeg;*.png|همه فایل‌ها (*.*)|*.*"};
+        if(dialog.ShowDialog()!=true)return;
+        try{var folder=Path.Combine(_directory,"attachments");Directory.CreateDirectory(folder);var id=_editingId?.ToString()??Guid.NewGuid().ToString("N");var target=Path.Combine(folder,id+"_"+Path.GetFileName(dialog.FileName));File.Copy(dialog.FileName,target,true);_selectedDocumentPath=target;DocumentPathText.Text=Path.GetFileName(target);FormMessage.Text="فایل مدرک در فضای محلی برنامه کپی شد.";}
+        catch(Exception ex){MessageBox.Show("کپی فایل انجام نشد: "+ex.Message,"مدرک",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+    private Dictionary<string,object> GetBrowserDetails()
+    {
+        var map=new Dictionary<string,string>{{"Edge","msedge"},{"Firefox","firefox"},{"Chrome","chrome"},{"Opera","opera"}};
+        return map.ToDictionary(x=>x.Key,x=>{var p=Process.GetProcessesByName(x.Value);return (object)new{processCount=p.Length,windowCount=p.Count(v=>v.MainWindowHandle!=IntPtr.Zero),running=p.Length>0};});
+    }
+    private void UpdateLocalBrowserMonitor()
+    {
+        try{int Windows(string n)=>Process.GetProcessesByName(n).Count(p=>p.MainWindowHandle!=IntPtr.Zero);var counts=new[]{Windows("msedge"),Windows("firefox"),Windows("chrome"),Windows("opera")};BrowserStatus.Text=$"پایش خودکار هر ۵ ثانیه | پنجره‌های فعال: {counts.Sum() } | Edge {counts[0]} · Firefox {counts[1]} · Chrome {counts[2]} · Opera {counts[3]}";}
+        catch{BrowserStatus.Text="پایش مرورگرها موقتاً در دسترس نیست.";}
     }
 
     private void ImportCsv_Click(object sender, RoutedEventArgs e)
