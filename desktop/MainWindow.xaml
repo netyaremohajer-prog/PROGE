@@ -42,7 +42,7 @@
       <Border Background="White" CornerRadius="12" Padding="18" Margin="5"><StackPanel><TextBlock Text="کل متقاضیان" Foreground="#718096"/><TextBlock x:Name="TotalCount" Text="0" FontSize="30" FontWeight="Bold"/></StackPanel></Border>
       <Border Background="White" CornerRadius="12" Padding="18" Margin="5"><StackPanel><TextBlock Text="در صف" Foreground="#718096"/><TextBlock x:Name="QueueCount" Text="0" FontSize="30" FontWeight="Bold"/></StackPanel></Border>
       <Border Background="White" CornerRadius="12" Padding="18" Margin="5"><StackPanel><TextBlock Text="نوبت موفق" Foreground="#718096"/><TextBlock x:Name="DoneCount" Text="0" FontSize="30" FontWeight="Bold"/></StackPanel></Border>
-      <Border Background="White" CornerRadius="12" Padding="18" Margin="5"><StackPanel><TextBlock Text="خطاها" Foreground="#718096"/><TextBlock x:Name="ErrorCount" Text="0" FontSize="30" FontWeight="Bold"/></StackPanel></Border>
+      <Border Background="White" CornerRadius="12" Padding="18" Margin="5"><StackPanel><TextBlock Text="نیازمند بررسی" Foreground="#718096"/><TextBlock x:Name="ErrorCount" Text="0" FontSize="30" FontWeight="Bold"/></StackPanel></Border>
      </UniformGrid>
      <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="24" Margin="5">
       <StackPanel VerticalAlignment="Top">
