@@ -1524,6 +1524,19 @@ public partial class MainWindow : Window
                 Notes = a.Note, Status = CloudStatus(a.Status), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
+            var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var pushBatches = Math.Max((payload.Count + 1999) / 2000, (deletedIdsSent.Length + 1999) / 2000);
+            for (var batch = 0; batch < pushBatches; batch++)
+            {
+                var itemBatch = payload.Skip(batch * 2000).Take(2000).ToArray();
+                var deleteBatch = deletedIdsSent.Skip(batch * 2000).Take(2000).ToArray();
+                using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
+                push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+                push.Content = JsonContent.Create(new { items = itemBatch, deletedIds = deleteBatch });
+                using var pushed = await Http.SendAsync(push);
+                if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال بخش {batch + 1} همگام‌سازی ابری ناموفق بود: {(int)pushed.StatusCode}");
+            }
+
             using (var capabilityRequest = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/health"))
             {
                 capabilityRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
@@ -1541,18 +1554,6 @@ public partial class MainWindow : Window
                         }
                     }
                 }
-            }
-            var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var pushBatches = Math.Max((payload.Count + 1999) / 2000, (deletedIdsSent.Length + 1999) / 2000);
-            for (var batch = 0; batch < pushBatches; batch++)
-            {
-                var itemBatch = payload.Skip(batch * 2000).Take(2000).ToArray();
-                var deleteBatch = deletedIdsSent.Skip(batch * 2000).Take(2000).ToArray();
-                using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
-                push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-                push.Content = JsonContent.Create(new { items = itemBatch, deletedIds = deleteBatch });
-                using var pushed = await Http.SendAsync(push);
-                if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال بخش {batch + 1} همگام‌سازی ابری ناموفق بود: {(int)pushed.StatusCode}");
             }
 
             var cloud = new CloudSyncResponse();
