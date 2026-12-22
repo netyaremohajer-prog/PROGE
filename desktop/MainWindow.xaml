@@ -66,7 +66,7 @@
         <TextBox x:Name="NameInput" Width="190" ToolTip="نام (مطابق فرم NSIA)"/>
         <TextBox x:Name="PhoneInput" Width="150" ToolTip="شماره تماس"/>
         <TextBox x:Name="NationalIdInput" Width="135" ToolTip="کد ملی / شناسه"/>
-        <ComboBox x:Name="CityInput" Width="120" SelectedIndex="0"><ComboBoxItem Content="مشهد"/><ComboBoxItem Content="زاهدان"/></ComboBox>
+        <ComboBox x:Name="CityInput" Width="120" SelectedIndex="0" SelectionChanged="CityInput_SelectionChanged"><ComboBoxItem Content="مشهد"/><ComboBoxItem Content="زاهدان"/></ComboBox>
         <TextBox x:Name="NoteInput" Width="270" ToolTip="یادداشت پرونده"/>
         <Button x:Name="SaveApplicantButton" Content="ثبت متقاضی" Click="SaveApplicant_Click" Background="#2563EB" Foreground="White"/>
         <Button x:Name="CancelEditButton" Content="لغو ویرایش" Click="CancelEdit_Click" Visibility="Collapsed"/>
