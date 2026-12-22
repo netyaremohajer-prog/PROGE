@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NSIA Application</title>
+    <link rel="stylesheet" href="https://ivsf.nsia.gov.af/css/appointment_form.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+  <style>
+.if_family_button{
+    padding:0;
+     font-size: 10px;
+      cursor: pointer;
+       /* width: 150px; */
+       height: 50px;
+       margin-top: 36px;
+       color:rgb(0, 0, 0);
+       background-color: white;
+       border-radius: 7%;
+       border: 1px solid rgb(200, 193, 193);
+}
+        .hidden {
+            display: none;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .text-danger {
+            color: red;
+        }
+    </style>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <img src="http://ivsf.nsia.gov.af/css/images/New logo 1405.jpeg" alt="NSIA Logo" class="logo">
+            <h1>د نوبت فورمه </h1>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="form-container">
+                        
+        <form class="appointment-form" action="http://ivsf.nsia.gov.af/appointment_success" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="_token" value="7xNt4sZ4hkMI6H0B1035PE4VWL82sZXHXHxkd7hZ" autocomplete="off">
+            <!-- Personal Information Section -->
+            <div class="form-section">
+                <h3>بشپړه پېژندنه</h3>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="fullName">نوم :</label>
+                        <input type="text" id="fullName" name="name" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="surname">تخلص :</label>
+                        <input type="text" id="surname" name="surname" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="fatherName">د پلار نوم :</label>
+                        <input type="text" id="fatherName" name="fathers_name" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="grandFatherName">د نیکه نوم :</label>
+                        <input type="text" id="grandFatherName" name="grandfathers_name" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="motherName">د مور نوم :</label>
+                        <input type="text" id="motherName" name="mothers_name" value="" required>
+                                            </div>
+                </div>
+            </div>
+
+            <!-- Birth & Religious Information Section -->
+            <div class="form-section">
+                <h3>د زېږېدنې معلومات </h3>
+                <div class="form-row">
+                   <div class="form-group">
+                            <label for="birthDate">د زېږېدو نېټه :</label>
+                            <input type="text" id="birthDate" name="date_of_birth" value="" required 
+                                placeholder="YYYY/MM/DD" />
+                            <div class="text-danger" id="dateError" style="display: none;"></div> <!-- Error message container -->
+                                                    </div>
+
+                            <script>
+                                document.querySelector('form').addEventListener('submit', function(e) {
+                                    const birthDateInput = document.getElementById('birthDate');
+                                    const dateError = document.getElementById('dateError');
+                                    const datePattern = /^(20\d{2}|19\d{2})\/(0[1-9]|1[0-2])\/(0[1-9]|[12][0-9]|3[01])$/; // YYYY/MM/DD format
+
+                                    // Clear any previous error messages
+                                    dateError.style.display = 'none';
+                                    dateError.innerText = '';
+
+                                    if (!datePattern.test(birthDateInput.value)) {
+                                        e.preventDefault(); // Prevent the form from submitting
+                                        dateError.style.display = 'block'; // Show error message
+                                        dateError.innerText = 'Invalid date format. Please use YYYY/MM/DD.';
+                                        birthDateInput.focus(); // Set focus back to the input
+                                    }
+                                });
+                            </script>
+                            <div class="form-group">
+                                <label for="gender">جنسیت :</label>
+                                <select name="gender" id="gender" required>
+                                    <option value="" disabled selected>جنسیت غوره کړی</option>
+                                    <option value="Male" >نارینه</option>
+                                    <option value="Female" >ښځينه</option>
+                                </select>
+                                                            </div>
+                            <div class="form-group">
+                                <label for="job">دنده :</label>
+                                <select id="job" name="occupation" class="form-control" required>
+                                    <option value="" disabled selected>د حالت انتخاب</option>
+                                    <option value="self-employed">آزاد شغل</option>
+                                    <option value="skilledworker">ماهر کارګر</option>
+                                    <option value="Unemployed">بې دندې</option>
+                                    <option value="other">نور</option>
+                                </select>
+                                                            </div><br>
+                            <div class="form-group">
+                                <label for="religion">دین :</label>
+                                <input type="text" id="religion" name="religion" value="" required>
+                                                            </div>
+                            <div class="form-group">
+                                <label>د زېږېدو ځای:</label>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <input type="text" id="country" name="country" placeholder="هېواد"
+                                            value="" required>
+                                                                            </div>
+                                    <div class="form-group">
+                                        <input type="text" id="province" name="province" placeholder="ولایت"
+                                            value="" required>
+                                                                            </div>
+                                    <div class="form-group">
+                                        <input type="text" id="city" name="city" placeholder=" ولسوالي / ښار" 
+                                            value="" required>
+                                                                            </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+            <!-- Residence Information Section -->
+            <div class="form-section">
+                <h3>د اوسېدو معلومات</h3>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="residenceDuration">په بهر کې د اوسېدو موده :</label>
+                        <input type="text" id="residenceDuration" name="duration_of_residence_abroad"
+                               value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="lastReturnDate">افغانستان ته د راتګ وروستۍ نېټه :</label>
+                        <input type="date" id="lastReturnDate" name="last_return_date_to_afghanistan"
+                               value="" required>
+                                            </div>
+                    
+
+
+                    <div class="form-group">
+                        <label for="currentResidence">اوسنی استوګنځی :</label>
+                        <input type="text" id="currentResidence" name="current_residenced"
+                               value="" required>
+                                            </div>
+                </div>
+            </div>
+            <!-- Additional Information Section -->
+            <div class="form-section">
+                <h3>نور معلومات</h3>
+                <div class="form-row">
+                     <div class="form-group">
+                        <!-- Did you have family button -->
+                        <button type="button" class="if_family_button" id="familyButton">دکورنی معلومات</button>
+                        <!-- Section for family details, initially hidden -->
+                        <div id="familyDetails" class="hidden" style="margin-top: 10px;">
+                            <h4>دکورنی معلومات</h4> <!-- Optional: Heading for the family details section -->
+                            <div class="form-group">
+                                <label for="Number_of_children">دکورنی تعداد</label>
+                                <input type="number" id="Number_of_children" name="Number_of_children" value="">
+                                                            </div>
+                            <div class="form-group">
+                                <label for="Ch_names">دکورنی دغړو نومونه</label>
+                                <textarea id="Ch_names" name="Ch_names"></textarea>
+                                                                <div class="text-muted">
+                                    <small style="color: red">نوټ: ثبت نام انفرادی به همه اعضای خانواده که شهرت شان توسط رئیس فامیل درج سیستم گردید و خواهان سند تثبیت هویت می باشند؛ الزامی است.</small>
+                                </div>
+                            </div>
+                        </div>
+                        <script>
+                            document.getElementById('familyButton').addEventListener('click', function() {
+                                const details = document.getElementById('familyDetails'); // Select the family details section
+                                details.classList.toggle('hidden'); // Toggle the 'hidden' class to show/hide it
+                            });
+                        </script>
+                        <style>
+                            .hidden {
+                                display: none; /* Class used to hide elements */
+                            }
+                        </style>
+                    </div>
+                    <div class="form-group">
+                        <label for="maritalStatus">مدني حالت :</label>
+                        <select id="maritalStatus" name="marital_status" required>
+                            <option value="" disabled selected>د حالت انتخاب</option>
+                            <option value="Married" >متاهل </option>
+                            <option value="Unmarried" >مجرد </option>
+                        </select>
+                                            </div>
+                    <div class="form-group">
+                        <label for="motherTongue">مورنۍ ژبه :<span style="color: red;">*</span></label>
+                        <input type="text" id="motherTongue" name="mother_tongue" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="signature">قوم :<span style="color: red;">*</span></label>
+                        <input type="text" id="signature" name="thumbprint" value="" required>
+                                            </div>
+                </div>
+            </div>
+            <!-- Contact Information Section -->
+            <div class="form-section">
+                <h3>ارتباطي معلومات </h3>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="phone">د اړیکې شمېره :<span style="color: red;">*</span></label>
+                        <input type="text" id="phone" name="phone_number" value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="email_address">برېښنالیک :</label>
+                        <input type="email" id="email_address" name="email_address" value="">
+                                            </div>
+                    <div class="form-group">
+                        <label for="post_address">پوستي پته :<span style="color: red;">*</span></label>
+                        <input type="text" id="post_address" name="post_address" value="" required>
+                                            </div>
+                </div>
+            </div>
+            <div class="form-section">
+                <h3>د نوم‌لیکنې ځای</h3>
+                <div class="form-row">
+                   <div class="form-group">
+                        <label for="appointmentPlace">د نوم‌لیکنې ځای غوره کړئ :<span style="color: red;">*</span></label>
+                    <!--  -->
+
+                    <select id="appointmentPlace" name="team" required onchange="showSubOptions()">
+                                <option value="" disabled selected>
+                                     د ځای انتخاب
+                                </option>
+                                <option value="team2" >
+                                    زاهدان
+                                </option>
+                                                                    <option value="team3" >
+                                        مشهد
+                                    </option>
+                                                    </select>
+
+                         
+                        <!-- Sub-Options Container -->
+                        <div id="subOptionsContainer" style="display: none; margin-top: 10px;">
+                            <div id="team1SubOptions" class="sub-options" style="display: none;">
+                                <label for="team1Detail">دخاریجی اسنادو نوعیت</label>
+                                <select id="team1Detail" name="team1_detail">
+                                      <option value="">-- Select an option --</option>
+                                        <option value="foreign">خانوار پاسپورت</option>
+                                        <option value="foreign">امایش کارت</option>
+                                        <option value="foreign">سرشمېرنې ورقه</option>
+                                        <option value="foreign">د زېږېدنې سند </option>
+                                        <option value="foreign">د پوهنتون، مکتب یا مدرسې د شمولیت سند</option>
+                                        <option value="other">نور</option>
+                                </select>
+                            </div>
+                            
+                            <div id="team2SubOptions" class="sub-options" style="display: none;">
+                                <label for="team2Detail">دخاریجی اسنادو نوعیت</label>
+                                <select id="team2Detail" name="team2_detail">
+                                       <option value="">-- Select an option --</option>
+                                        <option value="foreign">خانوار پاسپورت</option>
+                                        <!-- <option value="foreign">امایش کارت</option>
+                                        <option value="foreign">سرشمېرنې ورقه</option>
+                                        <option value="foreign">د زېږېدنې سند </option>
+                                        <option value="foreign">د پوهنتون، مکتب یا مدرسې د شمولیت سند</option>
+                                        <option value="other">نور</option> -->
+                                </select>
+                            </div>
+                            
+                            <div id="team3SubOptions" class="sub-options" style="display: none;">
+                                <label for="team3Detail">دخاریجی اسنادو نوعیت</label>
+                                <select id="team3Detail" name="team3_detail">
+                                      <option value="">-- Select an option --</option>
+                                        <option value="foreign">خانوار پاسپورت</option>
+                                        <option value="foreign">امایش کارت</option>
+                                         <option value="foreign">سرشمېرنې ورقه</option>
+                                        <!-- <option value="foreign">د زېږېدنې سند </option>
+                                        <option value="foreign">د پوهنتون، مکتب یا مدرسې د شمولیت سند</option>
+                                        <option value="other">نور</option> -->
+                                         <option value="foreign"> داستوګنې پاسپورټ</option>
+                                </select>
+                            </div>
+                            
+                            <div id="team4SubOptions" class="sub-options" style="display: none;">
+                                <label for="team4Detail">دخاریجی اسنادو نوعیت</label>
+                                <select id="team4Detail" name="team4_detail">
+                                     <option value="">-- Select an option --</option>
+                                    <option value="foreign">خانوار پاسپورت</option>
+                                    <option value="foreign">امایش کارت</option>
+                                    <option value="foreign">سرشمېرنې ورقه</option>
+                                    <option value="foreign">د زېږېدنې سند </option>
+                                    <option value="foreign">د پوهنتون، مکتب یا مدرسې د شمولیت سند</option>
+                                    <option value="other">نور</option>
+                                </select>
+                            </div>
+                            
+                            <div id="team5SubOptions" class="sub-options" style="display: none;">
+                                <label for="team5Detail">دخاریجی اسنادو نوعیت</label>
+                                <select id="team5Detail" name="team5_detail">
+                                 <option value="">-- Select an option --</option>
+                                <option value="foreign">خانوار پاسپورت</option>
+                                <option value="foreign">امایش کارت</option>
+                                <option value="foreign">سرشمېرنې ورقه</option>
+                                <option value="foreign">د زېږېدنې سند </option>
+                                <option value="foreign">د پوهنتون، مکتب یا مدرسې د شمولیت سند</option>
+                                <option value="other">نور</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <script>
+                    function showSubOptions() {
+                        // Hide all sub-options initially
+                        const subOptionsContainer = document.getElementById('subOptionsContainer');
+                        const subOptions = document.querySelectorAll('.sub-options');
+                        
+                        subOptions.forEach(option => {
+                            option.style.display = 'none';
+                        });
+
+                        // Get selected value
+                        const selectedValue = document.getElementById('appointmentPlace').value;
+
+                        // Only display the sub-options container if a valid option is selected
+                        if (selectedValue) {
+                            subOptionsContainer.style.display = 'block';
+
+                            // Show the relevant sub-options based on selected value
+                            if (selectedValue === 'team1') {
+                                document.getElementById('team1SubOptions').style.display = 'block';
+                            } else if (selectedValue === 'team2') {
+                                document.getElementById('team2SubOptions').style.display = 'block';
+                            } else if (selectedValue === 'team3') {
+                                document.getElementById('team3SubOptions').style.display = 'block';
+                            } else if (selectedValue === 'team4') {
+                                document.getElementById('team4SubOptions').style.display = 'block';
+                            } else if (selectedValue === 'team5') {
+                                document.getElementById('team5SubOptions').style.display = 'block';
+                            }
+                        }
+                    }
+                    </script>
+                      <div class="form-group">
+                        <label for="foreignNumber">د بهرني سند ګڼه :</label>
+                        <input type="text" id="foreignNumber" name="foreign_document_number"
+                               value="" required>
+                                            </div>
+                    <div class="form-group">
+                        <label for="documentType">تذکره :<span style="color: red;">*</span></label>
+                        <input type="file" id="documentType" name="document_tazkira" value="" required>
+                                                <div class="text-muted">
+                            <small>Please upload a document. If there's an error, you'll need to re-upload it.</small>
+                        </div>
+                        
+                    </div>
+  
+
+                
+                </div>
+
+                <div class="form-row">
+                    <button type="submit" class="btn-primary">Submit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <p>&copy; 2026 NSIA. All rights reserved.</p>
+    </footer>
+
+</body>
+
+</html>
+
+
+
+
+
