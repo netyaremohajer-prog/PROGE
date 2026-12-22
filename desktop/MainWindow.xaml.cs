@@ -879,7 +879,7 @@ public partial class MainWindow : Window
     {
         var patterns = new[]
         {
-            @"(?:شماره|کد)\\s*(?:پیگیری|تأیید|تایید|نوبت)\\s*[:：#-]?\\s*([A-Za-z0-9۰-۹٠-٩][A-Za-z0-9۰-۹٠-٩/_-]{3,39})",
+            @"(?:شماره|کد)\s*(?:پیگیری|تأیید|تایید|نوبت)\s*[:：#-]?\s*([A-Za-z0-9۰-۹٠-٩][A-Za-z0-9۰-۹٠-٩/_-]{3,39})",
             @"(?:tracking|confirmation|appointment|reference)\s*(?:number|no\.?|id|code)\s*[:：#-]?\s*([A-Za-z0-9][A-Za-z0-9/_-]{3,39})"
         };
         foreach (var pattern in patterns)
