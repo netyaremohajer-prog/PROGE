@@ -535,6 +535,11 @@ public partial class MainWindow : Window
             MessageBox.Show("برای ارسال به صف ابری، ابتدا توکن Agent را در تنظیمات ذخیره کنید.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (applicant.City is not ("مشهد" or "زاهدان"))
+        {
+            MessageBox.Show("شهر نوبت باید مشهد یا زاهدان باشد.", "صف ابری", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var missing = GetMissingNsiaFields(applicant);
         if (!string.IsNullOrWhiteSpace(applicant.CloudDocumentKey))
             missing.RemoveAll(x => x.Contains("مدرک", StringComparison.OrdinalIgnoreCase));
