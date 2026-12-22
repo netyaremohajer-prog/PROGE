@@ -1,84 +1,470 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
-using System.Text.Json;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Windows.Threading;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace PROGE;
 
 public sealed class Applicant
 {
- public Guid Id { get; set; } = Guid.NewGuid();
- public string Name { get; set; } = "";
- public string Phone { get; set; } = "";
- public string City { get; set; } = "مشهد";
- public string Note { get; set; } = "";
- public string Status { get; set; } = "جدید";
-
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string City { get; set; } = "مشهد";
+    public string Note { get; set; } = "";
+    public string Status { get; set; } = "جدید";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
 }
+
 public sealed class Store
 {
- public List<Applicant> Applicants { get; set; } = [];
- public string Schedule { get; set; } = "08:00";
- public int RetryMinutes { get; set; } = 3;
- public bool AutoQueue { get; set; } = true;
- public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
+    public List<Applicant> Applicants { get; set; } = [];
+    public string Schedule { get; set; } = "08:00";
+    public int RetryMinutes { get; set; } = 3;
+    public bool AutoQueue { get; set; } = true;
+    public string WorkerUrl { get; set; } = "https://proge-web.proge-portal.workers.dev";
 }
+
 public partial class MainWindow : Window
 {
- private readonly string _file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PROGE","data.json");
- private Store _store = new();
- private string _agentToken = "";
- private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
- private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(15) };
- private ObservableCollection<Applicant> _all = [];
- private ObservableCollection<Applicant> _queue = [];
- public MainWindow()
- {
-  InitializeComponent(); LoadStore(); Refresh();
-  ScheduleInput.Text=_store.Schedule; RetryInput.Text=_store.RetryMinutes.ToString(); AutoQueueCheck.IsChecked=_store.AutoQueue; WorkerUrlInput.Text=_store.WorkerUrl;
-  _agentTimer.Tick += async (_,_) => await SendHeartbeatAsync(); _agentTimer.Start();
- }
- private void LoadStore(){try{if(File.Exists(_file))_store=JsonSerializer.Deserialize<Store>(File.ReadAllText(_file))??new();}catch{_store=new();}}
- private void SaveStore(){Directory.CreateDirectory(Path.GetDirectoryName(_file)!);File.WriteAllText(_file,JsonSerializer.Serialize(_store,new JsonSerializerOptions{WriteIndented=true}));}
- private void Refresh(){_all=new(_store.Applicants);_queue=new(_store.Applicants.Where(x=>x.Status=="در صف"));ApplicantsGrid.ItemsSource=_all;QueueGrid.ItemsSource=_queue;if(_queue.Count>0)QueueGrid.SelectedIndex=0;TotalCount.Text=_store.Applicants.Count.ToString();QueueCount.Text=_queue.Count.ToString();DoneCount.Text=_store.Applicants.Count(x=>x.Status=="نوبت ثبت شد").ToString();ErrorCount.Text="0";}
- private void Navigate_Click(object sender,RoutedEventArgs e){var tag=(string)((Button)sender).Tag;ShowPage(tag);}
- private void ShowPage(string tag){Dashboard.Visibility=tag=="Dashboard"?Visibility.Visible:Visibility.Collapsed;Applicants.Visibility=tag=="Applicants"?Visibility.Visible:Visibility.Collapsed;Queue.Visibility=tag=="Queue"?Visibility.Visible:Visibility.Collapsed;Monitor.Visibility=tag=="Monitor"?Visibility.Visible:Visibility.Collapsed;Settings.Visibility=tag=="Settings"?Visibility.Visible:Visibility.Collapsed;PageTitle.Text=tag switch{"Dashboard"=>"داشبورد","Applicants"=>"مدیریت متقاضیان","Queue"=>"صف نوبت","Monitor"=>"پایش مرورگرها",_=>"تنظیمات"};}
- private void AddApplicant_Click(object s,RoutedEventArgs e)=>ShowPage("Applicants");
- private void Queue_Click(object s,RoutedEventArgs e)=>ShowPage("Queue");
- private void Monitor_Click(object s,RoutedEventArgs e)=>ShowPage("Monitor");
- private void SaveApplicant_Click(object s,RoutedEventArgs e){var name=NameInput.Text.Trim();if(name.Length<2){MessageBox.Show("نام متقاضی را وارد کنید.");return;}var a=new Applicant{Name=name,Phone=PhoneInput.Text.Trim(),City=(CityInput.SelectedItem as ComboBoxItem)?.Content?.ToString()??"مشهد",Note=NoteInput.Text.Trim()};_store.Applicants.Add(a);SaveStore();NameInput.Clear();PhoneInput.Clear();NoteInput.Clear();Refresh();}
- private Applicant? SelectedApplicant=>ApplicantsGrid.SelectedItem as Applicant;
- private void Enqueue_Click(object s,RoutedEventArgs e){if(SelectedApplicant is not{} a){MessageBox.Show("ابتدا متقاضی را انتخاب کنید.");return;}if(a.Status=="در صف"){MessageBox.Show("این پرونده از قبل در صف است.");return;}a.Status="در صف";SaveStore();Refresh();}
- private void Complete_Click(object s,RoutedEventArgs e){if(QueueGrid.SelectedItem is not Applicant a){MessageBox.Show("پرونده‌ای از صف انتخاب کنید.");return;}if(MessageBox.Show($"ثبت موفق نوبت برای «{a.Name}» را تأیید می‌کنید؟","تأیید اپراتور",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;a.Status="نوبت ثبت شد";SaveStore();Refresh();}
- private void RemoveQueue_Click(object s,RoutedEventArgs e){if(QueueGrid.SelectedItem is not Applicant a)return;a.Status="متوقف";SaveStore();Refresh();}
- private void Browser_Click(object s,RoutedEventArgs e){var exe=(string)((Button)s).Tag;try{Process.Start(new ProcessStartInfo(exe){UseShellExecute=true});BrowserStatus.Text=$"درخواست اجرای {exe} ارسال شد.";}catch{BrowserStatus.Text=$"مرورگر {exe} نصب نیست یا در PATH قرار ندارد.";}}
- private async void SaveSettings_Click(object s,RoutedEventArgs e){if(!TimeSpan.TryParse(ScheduleInput.Text,out _)){MessageBox.Show("ساعت را به شکل 08:00 وارد کنید.");return;}if(!int.TryParse(RetryInput.Text,out var minutes)||minutes<1||minutes>60){MessageBox.Show("فاصله بررسی باید بین ۱ تا ۶۰ دقیقه باشد.");return;}_store.Schedule=ScheduleInput.Text;_store.RetryMinutes=minutes;_store.AutoQueue=AutoQueueCheck.IsChecked==true;_store.WorkerUrl=WorkerUrlInput.Text.Trim().TrimEnd('/');_agentToken=AgentTokenInput.Password.Trim();SaveStore();await SendHeartbeatAsync();MessageBox.Show("تنظیمات ذخیره شد.");}
- private async Task SendHeartbeatAsync()
- {
-  if(string.IsNullOrWhiteSpace(_store.WorkerUrl)||string.IsNullOrWhiteSpace(_agentToken)) { StatusText.Text="● پنل وب متصل نیست"; return; }
-  try
-  {
-   var browsers=new Dictionary<string,bool>
-   {
-    ["Edge"]=Process.GetProcessesByName("msedge").Length>0,
-    ["Firefox"]=Process.GetProcessesByName("firefox").Length>0,
-    ["Chrome"]=Process.GetProcessesByName("chrome").Length>0,
-    ["Opera"]=Process.GetProcessesByName("opera").Length>0
-   };
-   var payload=new { id="desktop-main",name="PROGE Windows Agent",status="online",details=new { version="1.0.1",browsers,localQueue=_store.Applicants.Count(a=>a.Status=="در صف"),lastHeartbeat=DateTimeOffset.Now } };
-   using var request=new HttpRequestMessage(HttpMethod.Post,_store.WorkerUrl+"/api/agent/heartbeat");
-   request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",_agentToken);
-   request.Content=JsonContent.Create(payload);
-   using var response=await _http.SendAsync(request);
-   if(response.IsSuccessStatusCode)StatusText.Text="● پنل وب متصل";
-   else StatusText.Text="● خطای اتصال پنل ("+(int)response.StatusCode+")";
-  }
-  catch { StatusText.Text="● پنل وب در دسترس نیست"; }
- }
+    private readonly string _directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PROGE");
+    private readonly string _file;
+    private Store _store = new();
+    private string _agentToken = "";
+    private Guid? _editingId;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly ObservableCollection<Applicant> _visibleApplicants = [];
+    private readonly ObservableCollection<Applicant> _visibleQueue = [];
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _file = Path.Combine(_directory, "data.json");
+        LoadStore();
+        ApplicantsGrid.ItemsSource = _visibleApplicants;
+        QueueGrid.ItemsSource = _visibleQueue;
+        ScheduleInput.Text = _store.Schedule;
+        RetryInput.Text = _store.RetryMinutes.ToString(CultureInfo.InvariantCulture);
+        AutoQueueCheck.IsChecked = _store.AutoQueue;
+        WorkerUrlInput.Text = _store.WorkerUrl;
+        Refresh();
+        _agentTimer.Tick += async (_, _) => await SendHeartbeatAsync();
+        _agentTimer.Start();
+    }
+
+    private void LoadStore()
+    {
+        if (!File.Exists(_file)) return;
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<Store>(File.ReadAllText(_file));
+            if (loaded is not null) _store = loaded;
+            _store.Applicants ??= [];
+            foreach (var item in _store.Applicants)
+            {
+                if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
+                if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
+            }
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                var backup = _file + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(_file, backup, true);
+                MessageBox.Show($"فایل اطلاعات قابل خواندن نبود. نسخه خراب برای بازیابی نگهداری شد:\n{backup}\n\nجزئیات: {ex.Message}", "بازیابی اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch { MessageBox.Show("فایل اطلاعات قابل خواندن نیست و تهیه نسخه پشتیبان نیز ناموفق بود. فایل اصلی را حذف نکنید.", "خطای اطلاعات", MessageBoxButton.OK, MessageBoxImage.Error); }
+            _store = new();
+        }
+    }
+
+    private void SaveStore()
+    {
+        Directory.CreateDirectory(_directory);
+        var temp = _file + ".tmp";
+        var json = JsonSerializer.Serialize(_store, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(temp, json, new UTF8Encoding(false));
+        File.Move(temp, _file, true);
+    }
+
+    private void Refresh()
+    {
+        var term = SearchInput?.Text.Trim() ?? "";
+        var all = _store.Applicants.OrderBy(x => x.CreatedAt).ToList();
+        _visibleApplicants.Clear();
+        foreach (var item in all.Where(x => string.IsNullOrWhiteSpace(term) ||
+            x.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+            x.Phone.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+            x.Note.Contains(term, StringComparison.CurrentCultureIgnoreCase)))
+            _visibleApplicants.Add(item);
+
+        _visibleQueue.Clear();
+        foreach (var item in all.Where(x => x.Status == "در صف")) _visibleQueue.Add(item);
+        if (_visibleQueue.Count > 0 && QueueGrid.SelectedItem is null) QueueGrid.SelectedIndex = 0;
+
+        TotalCount.Text = all.Count.ToString("N0");
+        QueueCount.Text = all.Count(x => x.Status == "در صف").ToString("N0");
+        DoneCount.Text = all.Count(x => x.Status == "نوبت ثبت شد").ToString("N0");
+        ErrorCount.Text = all.Count(x => x.Status == "خطا").ToString("N0");
+        ApplicantsGrid.Items.Refresh();
+        QueueGrid.Items.Refresh();
+    }
+
+    private void Navigate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is string page) ShowPage(page);
+    }
+
+    private void ShowPage(string page)
+    {
+        Dashboard.Visibility = page == "Dashboard" ? Visibility.Visible : Visibility.Collapsed;
+        Applicants.Visibility = page == "Applicants" ? Visibility.Visible : Visibility.Collapsed;
+        Queue.Visibility = page == "Queue" ? Visibility.Visible : Visibility.Collapsed;
+        Monitor.Visibility = page == "Monitor" ? Visibility.Visible : Visibility.Collapsed;
+        Settings.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = page switch
+        {
+            "Dashboard" => "داشبورد",
+            "Applicants" => "مدیریت متقاضیان",
+            "Queue" => "صف نوبت",
+            "Monitor" => "پایش مرورگرها",
+            _ => "تنظیمات"
+        };
+    }
+
+    private void AddApplicant_Click(object sender, RoutedEventArgs e)
+    {
+        ClearEditor();
+        ShowPage("Applicants");
+        NameInput.Focus();
+    }
+
+    private void Queue_Click(object sender, RoutedEventArgs e) => ShowPage("Queue");
+    private void Monitor_Click(object sender, RoutedEventArgs e) => ShowPage("Monitor");
+
+    private void SaveApplicant_Click(object sender, RoutedEventArgs e)
+    {
+        var name = NameInput.Text.Trim();
+        if (name.Length < 2)
+        {
+            MessageBox.Show("نام و نام خانوادگی را کامل وارد کنید.", "اطلاعات ناقص", MessageBoxButton.OK, MessageBoxImage.Information);
+            NameInput.Focus();
+            return;
+        }
+
+        if (_editingId is Guid id)
+        {
+            var existing = _store.Applicants.FirstOrDefault(x => x.Id == id);
+            if (existing is null) { ClearEditor(); return; }
+            existing.Name = name;
+            existing.Phone = PhoneInput.Text.Trim();
+            existing.City = SelectedCity();
+            existing.Note = NoteInput.Text.Trim();
+            FormMessage.Text = "پرونده ویرایش شد.";
+        }
+        else
+        {
+            _store.Applicants.Add(new Applicant
+            {
+                Name = name,
+                Phone = PhoneInput.Text.Trim(),
+                City = SelectedCity(),
+                Note = NoteInput.Text.Trim(),
+                CreatedAt = DateTimeOffset.Now
+            });
+            FormMessage.Text = "متقاضی با موفقیت ثبت شد.";
+        }
+
+        SaveStore();
+        ClearEditor(keepMessage: true);
+        Refresh();
+    }
+
+    private string SelectedCity() => (CityInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "مشهد";
+
+    private Applicant? SelectedApplicant => ApplicantsGrid.SelectedItem as Applicant;
+
+    private void EditApplicant_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا یک پرونده را انتخاب کنید."); return; }
+        _editingId = a.Id;
+        NameInput.Text = a.Name;
+        PhoneInput.Text = a.Phone;
+        NoteInput.Text = a.Note;
+        CityInput.SelectedIndex = a.City == "زاهدان" ? 1 : 0;
+        SaveApplicantButton.Content = "ذخیره تغییرات";
+        CancelEditButton.Visibility = Visibility.Visible;
+        ShowPage("Applicants");
+    }
+
+    private void DeleteApplicant_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا یک پرونده را انتخاب کنید."); return; }
+        if (MessageBox.Show($"پرونده «{a.Name}» حذف شود؟", "تأیید حذف", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        _store.Applicants.Remove(a);
+        SaveStore();
+        ClearEditor();
+        Refresh();
+    }
+
+    private void ClearEditor(bool keepMessage = false)
+    {
+        _editingId = null;
+        NameInput.Clear();
+        PhoneInput.Clear();
+        NoteInput.Clear();
+        CityInput.SelectedIndex = 0;
+        SaveApplicantButton.Content = "ثبت متقاضی";
+        CancelEditButton.Visibility = Visibility.Collapsed;
+        if (!keepMessage) FormMessage.Text = "";
+    }
+
+    private void CancelEdit_Click(object sender, RoutedEventArgs e) => ClearEditor();
+
+    private void SearchInput_TextChanged(object sender, TextChangedEventArgs e) => Refresh();
+
+    private void Enqueue_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedApplicant is not { } a) { MessageBox.Show("ابتدا متقاضی را انتخاب کنید."); return; }
+        if (a.Status == "در صف") { MessageBox.Show("این پرونده از قبل در صف است."); return; }
+        a.Status = "در صف";
+        SaveStore();
+        Refresh();
+        QueueGrid.SelectedItem = _visibleQueue.FirstOrDefault(x => x.Id == a.Id) ?? _visibleQueue.FirstOrDefault();
+    }
+
+    private void Complete_Click(object sender, RoutedEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is not Applicant a) { MessageBox.Show("پرونده‌ای از صف انتخاب کنید."); return; }
+        if (MessageBox.Show($"آیا نتیجه موفق پرونده «{a.Name}» را تأیید می‌کنید؟", "تأیید اپراتور", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        a.Status = "نوبت ثبت شد";
+        SaveStore();
+        Refresh();
+        if (_store.AutoQueue && _visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
+        QueueStatus.Text = _visibleQueue.Count == 0 ? "صف خالی است." : $"پرونده بعدی: {_visibleQueue[0].Name}";
+    }
+
+    private void RemoveQueue_Click(object sender, RoutedEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is not Applicant a) return;
+        a.Status = "متوقف";
+        SaveStore();
+        Refresh();
+        if (_visibleQueue.Count > 0) QueueGrid.SelectedIndex = 0;
+    }
+
+    private void Browser_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string browser) return;
+        var config = browser switch
+        {
+            "msedge" => ("msedge", "--new-window"),
+            "chrome" => ("chrome", "--new-window"),
+            "firefox" => ("firefox", "-new-window"),
+            "opera" => ("opera", "--new-window"),
+            _ => (browser, "--new-window")
+        };
+        try
+        {
+            var process = Process.Start(new ProcessStartInfo(config.Item1, config.Item2) { UseShellExecute = true });
+            _ = ArrangeBrowserAsync(config.Item1);
+            BrowserStatus.Text = $"درخواست اجرای پنجره مستقل {browser} ارسال شد.";
+        }
+        catch (Exception ex) { BrowserStatus.Text = $"اجرای {browser} ناموفق بود: {ex.Message}"; }
+    }
+
+    private async Task ArrangeBrowserAsync(string processName)
+    {
+        for (var attempt = 0; attempt < 12; attempt++)
+        {
+            await Task.Delay(500);
+            try
+            {
+                var candidates = Process.GetProcessesByName(processName)
+                    .Where(p => p.MainWindowHandle != IntPtr.Zero)
+                    .OrderByDescending(p => p.StartTime)
+                    .ToList();
+                if (candidates.Count == 0) continue;
+                var handle = candidates[0].MainWindowHandle;
+                var width = GetSystemMetrics(0);
+                var height = GetSystemMetrics(1);
+                var halfW = Math.Max(400, width / 2);
+                var halfH = Math.Max(300, height / 2);
+                var slot = processName.ToLowerInvariant() switch
+                {
+                    "msedge" => (0, 0),
+                    "firefox" => (halfW, 0),
+                    "chrome" => (0, halfH),
+                    _ => (halfW, halfH)
+                };
+                SetWindowPos(handle, IntPtr.Zero, slot.Item1, slot.Item2, halfW, halfH, 0x0040);
+                BrowserStatus.Text = $"پنجره {processName} در چیدمان مستقل صفحه قرار گرفت.";
+                return;
+            }
+            catch { }
+        }
+        BrowserStatus.Text = $"مرورگر {processName} اجرا شد؛ مکان‌یابی پنجره توسط ویندوز تأیید نشد.";
+    }
+
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TimeSpan.TryParse(ScheduleInput.Text, CultureInfo.InvariantCulture, out _))
+        {
+            MessageBox.Show("ساعت را به شکل 08:00 وارد کنید."); return;
+        }
+        if (!int.TryParse(RetryInput.Text, out var minutes) || minutes is < 1 or > 60)
+        {
+            MessageBox.Show("فاصله بررسی باید بین ۱ تا ۶۰ دقیقه باشد."); return;
+        }
+        if (!Uri.TryCreate(WorkerUrlInput.Text.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            MessageBox.Show("آدرس Worker باید یک نشانی HTTPS معتبر باشد."); return;
+        }
+
+        _store.Schedule = ScheduleInput.Text.Trim();
+        _store.RetryMinutes = minutes;
+        _store.AutoQueue = AutoQueueCheck.IsChecked == true;
+        _store.WorkerUrl = uri.ToString().TrimEnd('/');
+        _agentToken = AgentTokenInput.Password.Trim();
+        SaveStore();
+        await SendHeartbeatAsync();
+        MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async Task SendHeartbeatAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_store.WorkerUrl) || string.IsNullOrWhiteSpace(_agentToken))
+        {
+            StatusText.Text = "● اتصال پنل تنظیم نشده";
+            return;
+        }
+        try
+        {
+            var browsers = new Dictionary<string, bool>
+            {
+                ["Edge"] = Process.GetProcessesByName("msedge").Any(),
+                ["Firefox"] = Process.GetProcessesByName("firefox").Any(),
+                ["Chrome"] = Process.GetProcessesByName("chrome").Any(),
+                ["Opera"] = Process.GetProcessesByName("opera").Any()
+            };
+            var payload = new
+            {
+                id = "desktop-main",
+                name = "PROGE Windows Agent",
+                status = "online",
+                details = new
+                {
+                    version = "1.1.0",
+                    browsers,
+                    localQueue = _store.Applicants.Count(a => a.Status == "در صف"),
+                    lastHeartbeat = DateTimeOffset.Now
+                }
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/heartbeat");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+            request.Content = JsonContent.Create(payload);
+            using var response = await Http.SendAsync(request);
+            StatusText.Text = response.IsSuccessStatusCode
+                ? "● اتصال پنل برقرار است"
+                : $"● خطای اتصال پنل ({(int)response.StatusCode})";
+        }
+        catch { StatusText.Text = "● پنل وب در دسترس نیست"; }
+    }
+
+    private void ImportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "انتخاب فایل CSV خروجی Excel",
+            Filter = "CSV UTF-8 (*.csv)|*.csv|All files (*.*)|*.*",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var rows = ParseCsv(File.ReadAllText(dialog.FileName, Encoding.UTF8).TrimStart('\uFEFF'));
+            if (rows.Count < 2) throw new InvalidDataException("فایل باید شامل سرستون و حداقل یک ردیف باشد.");
+            var headers = rows[0].Select(x => x.Trim().ToLowerInvariant()).ToList();
+            int Find(params string[] names) => headers.FindIndex(h => names.Contains(h));
+            var nameCol = Find("نام", "نام و نام خانوادگی", "name", "fullname", "fullname");
+            if (nameCol < 0) throw new InvalidDataException("ستون نام یا fullName پیدا نشد.");
+            var phoneCol = Find("تلفن", "شماره تماس", "phone");
+            var cityCol = Find("شهر", "city");
+            var noteCol = Find("یادداشت", "یادداشت پرونده", "notes", "note");
+            var added = 0;
+            foreach (var row in rows.Skip(1))
+            {
+                string Value(int index) => index >= 0 && index < row.Count ? row[index].Trim() : "";
+                var name = Value(nameCol);
+                if (name.Length < 2) continue;
+                var phone = Value(phoneCol);
+                if (_store.Applicants.Any(x => x.Name == name && x.Phone == phone)) continue;
+                var city = Value(cityCol);
+                _store.Applicants.Add(new Applicant
+                {
+                    Name = name,
+                    Phone = phone,
+                    City = city == "زاهدان" ? "زاهدان" : "مشهد",
+                    Note = Value(noteCol),
+                    CreatedAt = DateTimeOffset.Now.AddTicks(added++)
+                });
+            }
+            SaveStore();
+            Refresh();
+            FormMessage.Text = $"ورود فایل انجام شد؛ {added} پرونده جدید اضافه شد.";
+        }
+        catch (Exception ex) { MessageBox.Show($"ورود فایل ناموفق بود: {ex.Message}", "ورود CSV", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private static List<List<string>> ParseCsv(string text)
+    {
+        var rows = new List<List<string>>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == '"' && quoted && i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+            else if (ch == '"') quoted = !quoted;
+            else if (ch == ',' && !quoted) { row.Add(cell.ToString()); cell.Clear(); }
+            else if ((ch == '\r' || ch == '\n') && !quoted)
+            {
+                if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+                row.Add(cell.ToString()); cell.Clear();
+                if (row.Any(x => !string.IsNullOrWhiteSpace(x))) rows.Add(row);
+                row = [];
+            }
+            else cell.Append(ch);
+        }
+        row.Add(cell.ToString());
+        if (row.Any(x => !string.IsNullOrWhiteSpace(x))) rows.Add(row);
+        if (quoted) throw new InvalidDataException("علامت نقل‌قول در فایل CSV بسته نشده است.");
+        return rows;
+    }
+
+    private void ExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "PROGE-applicants.csv", Filter = "CSV UTF-8 (*.csv)|*.csv" };
+        if (dialog.ShowDialog() != true) return;
+        static string Escape(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+        var lines = new List<string> { string.Join(",", new[] { "نام", "شماره تماس", "شهر", "وضعیت", "یادداشت", "تاریخ ثبت" }.Select(Escape)) };
+        lines.AddRange(_store.Applicants.OrderBy(x => x.CreatedAt).Select(a =>
+            string.Join(",", new[] { a.Name, a.Phone, a.City, a.Status, a.Note, a.CreatedAt.ToString("O") }.Select(Escape))));
+        File.WriteAllText(dialog.FileName, "\uFEFF" + string.Join("\r\n", lines), new UTF8Encoding(true));
+        FormMessage.Text = "خروجی CSV ذخیره شد.";
+    }
 }
