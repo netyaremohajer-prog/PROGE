@@ -253,7 +253,7 @@ public partial class MainWindow : Window
         TotalCount.Text = all.Count.ToString("N0");
         QueueCount.Text = all.Count(x => x.Status is "در صف" or "در حال پردازش" or "در انتظار CAPTCHA" or "در انتظار ظرفیت").ToString("N0");
         DoneCount.Text = all.Count(x => x.Status == "نوبت ثبت شد").ToString("N0");
-        ErrorCount.Text = all.Count(x => x.Status == "خطا").ToString("N0");
+        ErrorCount.Text = all.Count(x => x.Status is "خطا" or "نیازمند بررسی").ToString("N0");
         ApplicantsGrid.Items.Refresh();
         QueueGrid.Items.Refresh();
     }
