@@ -1749,7 +1749,7 @@ public partial class MainWindow : Window
     {
         data ??= new(StringComparer.OrdinalIgnoreCase);
         string V(string key) => data.TryGetValue(key, out var value) ? value : "";
-        if(!string.IsNullOrWhiteSpace(V("name"))) NameInput.Text=V("name"); SurnameInput.Text=V("surname"); FatherNameInput.Text=V("fathers_name"); GrandFatherNameInput.Text=V("grandfathers_name"); MotherNameInput.Text=V("mothers_name");
+        NameInput.Text=V("name"); SurnameInput.Text=V("surname"); FatherNameInput.Text=V("fathers_name"); GrandFatherNameInput.Text=V("grandfathers_name"); MotherNameInput.Text=V("mothers_name");
         BirthDateInput.Text=V("date_of_birth"); SetComboValue(GenderInput,V("gender")); SetComboValue(OccupationInput,V("occupation")); ReligionInput.Text=V("religion");
         BirthCountryInput.Text=V("country"); BirthProvinceInput.Text=V("province"); BirthCityInput.Text=V("city"); ResidenceDurationInput.Text=V("duration_of_residence_abroad");
         LastReturnDateInput.Text=V("last_return_date_to_afghanistan"); CurrentResidenceInput.Text=V("current_residenced"); FamilyCountInput.Text=V("Number_of_children");
