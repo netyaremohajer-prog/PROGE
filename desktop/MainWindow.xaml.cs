@@ -586,15 +586,16 @@ public partial class MainWindow : Window
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
             var deletedIds = _store.DeletedApplicantIds.ToArray();
-            for (var offset = 0; offset < Math.Max(1, payload.Count); offset += 2000)
+            var totalBatches = Math.Max(1, Math.Max(payload.Count, deletedIds.Length));
+            for (var offset = 0; offset < totalBatches; offset += 2000)
             {
                 var batch = payload.Skip(offset).Take(2000).ToList();
+                var deletedBatch = deletedIds.Skip(offset).Take(2000).ToArray();
                 using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
                 push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-                push.Content = JsonContent.Create(new { items = batch, deletedIds = offset == 0 ? deletedIds : Array.Empty<string>() });
+                push.Content = JsonContent.Create(new { items = batch, deletedIds = deletedBatch });
                 using var pushed = await Http.SendAsync(push);
                 if (!pushed.IsSuccessStatusCode) throw new HttpRequestException($"ارسال اطلاعات ابری: {(int)pushed.StatusCode}");
-                if (payload.Count == 0) break;
             }
             if (_store.DeletedApplicantIds.Count > 0) { _store.DeletedApplicantIds.Clear(); SaveStore(); }
 
