@@ -199,7 +199,7 @@ public partial class MainWindow : Window
         {
             var existing = _store.Applicants.FirstOrDefault(x => x.Id == id);
             if (existing is null) { ClearEditor(); return; }
-            existing.Name = name;
+            existing.Name = string.Join(" ", new[] { name, SurnameInput.Text.Trim() }.Where(v => !string.IsNullOrWhiteSpace(v)));
             existing.Phone = PhoneInput.Text.Trim();
             existing.NationalId = NationalIdInput.Text.Trim();
             existing.City = SelectedCity();
@@ -213,7 +213,7 @@ public partial class MainWindow : Window
         {
             _store.Applicants.Add(new Applicant
             {
-                Name = name,
+                Name = string.Join(" ", new[] { name, SurnameInput.Text.Trim() }.Where(v => !string.IsNullOrWhiteSpace(v))),
                 Phone = PhoneInput.Text.Trim(),
                 NationalId = NationalIdInput.Text.Trim(),
                 City = SelectedCity(),
@@ -594,7 +594,7 @@ public partial class MainWindow : Window
 
     private Dictionary<string, string> ReadNsiaFormData() => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["surname"] = SurnameInput.Text.Trim(), ["fathers_name"] = FatherNameInput.Text.Trim(),
+        ["name"] = NameInput.Text.Trim(), ["surname"] = SurnameInput.Text.Trim(), ["fathers_name"] = FatherNameInput.Text.Trim(),
         ["grandfathers_name"] = GrandFatherNameInput.Text.Trim(), ["mothers_name"] = MotherNameInput.Text.Trim(),
         ["date_of_birth"] = BirthDateInput.Text.Trim(), ["gender"] = SelectedComboValue(GenderInput),
         ["occupation"] = SelectedComboValue(OccupationInput), ["religion"] = ReligionInput.Text.Trim(),
@@ -619,7 +619,7 @@ public partial class MainWindow : Window
     {
         data ??= new(StringComparer.OrdinalIgnoreCase);
         string V(string key) => data.TryGetValue(key, out var value) ? value : "";
-        SurnameInput.Text=V("surname"); FatherNameInput.Text=V("fathers_name"); GrandFatherNameInput.Text=V("grandfathers_name"); MotherNameInput.Text=V("mothers_name");
+        if(!string.IsNullOrWhiteSpace(V("name"))) NameInput.Text=V("name"); SurnameInput.Text=V("surname"); FatherNameInput.Text=V("fathers_name"); GrandFatherNameInput.Text=V("grandfathers_name"); MotherNameInput.Text=V("mothers_name");
         BirthDateInput.Text=V("date_of_birth"); SetComboValue(GenderInput,V("gender")); SetComboValue(OccupationInput,V("occupation")); ReligionInput.Text=V("religion");
         BirthCountryInput.Text=V("country"); BirthProvinceInput.Text=V("province"); BirthCityInput.Text=V("city"); ResidenceDurationInput.Text=V("duration_of_residence_abroad");
         LastReturnDateInput.Text=V("last_return_date_to_afghanistan"); CurrentResidenceInput.Text=V("current_residenced"); FamilyCountInput.Text=V("Number_of_children");
@@ -629,7 +629,7 @@ public partial class MainWindow : Window
     private List<string> GetMissingNsiaFields(Applicant a)
     {
         var d=a.FormData ?? new(StringComparer.OrdinalIgnoreCase);
-        var required=new Dictionary<string,string>{{"surname","تخلص"},{"fathers_name","نام پدر"},{"grandfathers_name","نام پدربزرگ"},{"mothers_name","نام مادر"},{"date_of_birth","تاریخ تولد"},{"gender","جنسیت"},{"occupation","شغل"},{"religion","دین"},{"country","کشور محل تولد"},{"province","ولایت تولد"},{"city","شهر تولد"},{"duration_of_residence_abroad","مدت اقامت خارج"},{"last_return_date_to_afghanistan","آخرین تاریخ ورود"},{"current_residenced","محل سکونت فعلی"},{"marital_status","وضعیت تأهل"},{"mother_tongue","زبان مادری"},{"thumbprint","قوم"},{"post_address","آدرس پستی"},{"team_detail","نوع مدرک خارجی"},{"foreign_document_number","شماره مدرک خارجی"}};
+        var required=new Dictionary<string,string>{{"name","نام"},{"surname","تخلص"},{"fathers_name","نام پدر"},{"grandfathers_name","نام پدربزرگ"},{"mothers_name","نام مادر"},{"date_of_birth","تاریخ تولد"},{"gender","جنسیت"},{"occupation","شغل"},{"religion","دین"},{"country","کشور محل تولد"},{"province","ولایت تولد"},{"city","شهر تولد"},{"duration_of_residence_abroad","مدت اقامت خارج"},{"last_return_date_to_afghanistan","آخرین تاریخ ورود"},{"current_residenced","محل سکونت فعلی"},{"marital_status","وضعیت تأهل"},{"mother_tongue","زبان مادری"},{"thumbprint","قوم"},{"post_address","آدرس پستی"},{"team_detail","نوع مدرک خارجی"},{"foreign_document_number","شماره مدرک خارجی"}};
         var missing=required.Where(x=>!d.TryGetValue(x.Key,out var v)||string.IsNullOrWhiteSpace(v)).Select(x=>x.Value).ToList();
         if(string.IsNullOrWhiteSpace(a.Phone))missing.Add("شماره تماس");
         if(string.IsNullOrWhiteSpace(a.DocumentPath)||!File.Exists(a.DocumentPath))missing.Add("فایل تذکره/مدرک");
@@ -679,7 +679,7 @@ public partial class MainWindow : Window
             var noteCol = Find("یادداشت", "یادداشت پرونده", "notes", "note");
             var formColumns = new Dictionary<string, int>
             {
-                ["surname"] = Find("surname", "تخلص"), ["fathers_name"] = Find("fathers_name", "father_name", "نام پدر"),
+                ["name"] = Find("name", "given_name", "نام"), ["surname"] = Find("surname", "تخلص"), ["fathers_name"] = Find("fathers_name", "father_name", "نام پدر"),
                 ["grandfathers_name"] = Find("grandfathers_name", "grandfather_name", "نام پدربزرگ"),
                 ["mothers_name"] = Find("mothers_name", "mother_name", "نام مادر"),
                 ["date_of_birth"] = Find("date_of_birth", "birth_date", "تاریخ تولد"),
@@ -822,7 +822,7 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "PROGE-applicants.csv", Filter = "CSV UTF-8 (*.csv)|*.csv" };
         if (dialog.ShowDialog() != true) return;
         static string Escape(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
-        var fields = new[] { "surname", "fathers_name", "grandfathers_name", "mothers_name", "date_of_birth", "gender", "occupation", "religion", "country", "province", "city", "duration_of_residence_abroad", "last_return_date_to_afghanistan", "current_residenced", "Number_of_children", "Ch_names", "marital_status", "mother_tongue", "thumbprint", "phone_number", "email_address", "post_address", "team_detail", "foreign_document_number" };
+        var fields = new[] { "name", "surname", "fathers_name", "grandfathers_name", "mothers_name", "date_of_birth", "gender", "occupation", "religion", "country", "province", "city", "duration_of_residence_abroad", "last_return_date_to_afghanistan", "current_residenced", "Number_of_children", "Ch_names", "marital_status", "mother_tongue", "thumbprint", "phone_number", "email_address", "post_address", "team_detail", "foreign_document_number" };
         var headers = new[] { "نام و نام خانوادگی", "شماره تماس", "شناسه", "شهر نوبت", "وضعیت", "یادداشت", "تاریخ ثبت" }.Concat(fields).ToArray();
         var lines = new List<string> { string.Join(",", headers.Select(Escape)) };
         lines.AddRange(_store.Applicants.OrderBy(x => x.CreatedAt).Select(a =>
