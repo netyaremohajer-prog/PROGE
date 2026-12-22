@@ -38,7 +38,7 @@ public sealed class CloudApplicant
     public string Notes { get; set; } = "";
     public string Status { get; set; } = "جدید";
     public string CreatedAt { get; set; } = "";
-    public string UpdatedAt { get; set; } = ""
+    public string UpdatedAt { get; set; } = "";
 }
 
 public sealed class CloudSyncResponse { public List<CloudApplicant> Items { get; set; } = []; public List<string> DeletedIds { get; set; } = []; }
