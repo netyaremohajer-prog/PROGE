@@ -505,7 +505,7 @@ public partial class MainWindow : Window
             var payload = _store.Applicants.Where(a => a.Id.ToString() != _activeCloudClaimId).Select(a => new CloudApplicant
             {
                 Id = a.Id.ToString(), FullName = a.Name, City = a.City, Phone = a.Phone, NationalId = a.NationalId,
-                Notes = a.Note, Status = CloudStatus(a.Status), FormData = a.FormData ?? new(StringComparer.OrdinalIgnoreCase), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                Notes = a.Note, Status = CloudStatus(a.Status), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
@@ -608,6 +608,8 @@ public partial class MainWindow : Window
         SetComboValue(DocumentKindInput, selected);
     }
 
+    private static Dictionary<string, string> GetFormDataForSync(Applicant a) { var data = new Dictionary<string, string>(a.FormData ?? new(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase); data["document_ready"] = File.Exists(a.DocumentPath) ? "true" : "false"; return data; }
+
     private Dictionary<string, string> ReadNsiaFormData() => new(StringComparer.OrdinalIgnoreCase)
     {
         ["name"] = NameInput.Text.Trim(), ["surname"] = SurnameInput.Text.Trim(), ["fathers_name"] = FatherNameInput.Text.Trim(),
@@ -622,7 +624,7 @@ public partial class MainWindow : Window
         ["thumbprint"] = EthnicityInput.Text.Trim(), ["email_address"] = EmailInput.Text.Trim(),
         ["post_address"] = PostalAddressInput.Text.Trim(), ["team"] = CityInput.SelectedIndex == 1 ? "team2" : "team3",
         ["team_detail"] = SelectedComboValue(DocumentKindInput), ["foreign_document_number"] = ForeignDocumentNumberInput.Text.Trim(),
-        ["phone_number"] = PhoneInput.Text.Trim()
+        ["phone_number"] = PhoneInput.Text.Trim(), ["document_ready"] = File.Exists(_selectedDocumentPath) ? "true" : "false"
     };
 
     private static string SelectedComboValue(ComboBox combo) { var value=(combo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? ""; return value.StartsWith("انتخاب",StringComparison.OrdinalIgnoreCase) ? "" : value; }
