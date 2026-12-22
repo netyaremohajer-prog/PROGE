@@ -44,3 +44,10 @@ CREATE INDEX IF NOT EXISTS idx_applicants_claimable ON applicants(status, lease_
 
 CREATE TABLE IF NOT EXISTS deleted_applicants (id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_deleted_applicants_time ON deleted_applicants(deleted_at);
+
+CREATE TABLE IF NOT EXISTS auth_rate_limits (
+  key TEXT PRIMARY KEY,
+  window_started TEXT NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_window ON auth_rate_limits(window_started);
