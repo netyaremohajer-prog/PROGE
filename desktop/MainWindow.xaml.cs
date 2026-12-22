@@ -170,7 +170,15 @@ public partial class MainWindow : Window
         WorkerUrlInput.Text = _store.WorkerUrl;
         Refresh();
         RefreshReceiptList();
-        _agentTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); await RenewActiveLeaseAsync(); await SyncCloudAsync(false); };
+        _agentTimer.Tick += async (_, _) =>
+        {
+            await SendHeartbeatAsync();
+            await RenewActiveLeaseAsync();
+            await SyncCloudAsync(false);
+            if (_store.MonitoringEnabled && _store.AutoQueue && string.IsNullOrWhiteSpace(_activeCloudClaimId)
+                && !_store.Applicants.Any(a => a.Status == "در صف"))
+                await ClaimNextCloudApplicantAsync(false);
+        };
         _agentTimer.Start();
         _ = RecoverActiveCloudClaimAsync();
         _localMonitorTimer.Tick += (_, _) => UpdateLocalBrowserMonitor();
