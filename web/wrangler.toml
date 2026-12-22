@@ -11,3 +11,11 @@ database_id = "01043543-04a3-49ff-a295-8a8910c2f200"
 [[r2_buckets]]
 binding = "DOCUMENTS"
 bucket_name = "proge-documents"
+
+[observability]
+enabled = true
+head_sampling_rate = 0.1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
