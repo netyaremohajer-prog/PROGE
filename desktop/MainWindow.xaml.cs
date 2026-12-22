@@ -709,6 +709,31 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AutomationStatus.Text = "خطای پایش: " + ex.Message;
+            if (_activeAutomationApplicantId is Guid failedId
+                && _store.Applicants.FirstOrDefault(x => x.Id == failedId) is { } failed)
+            {
+                CleanupDecryptedDocument();
+                if (_submissionTriggered)
+                {
+                    await ReleaseActiveCloudClaimAsync(failedId, "خطا");
+                    MarkApplicantForReview(failed, "پس از شروع ارسال، خطای داخلی/مرورگر رخ داد و نتیجه NSIA نامشخص است؛ برای جلوگیری از رزرو تکراری، ارسال خودکار تکرار نشد. جزئیات: " + ex.Message);
+                }
+                else
+                {
+                    await ReleaseActiveCloudClaimAsync(failedId, "در انتظار");
+                    failed.Status = "در صف";
+                    failed.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_store.RetryMinutes, 1, 60));
+                    failed.UpdatedAt = DateTimeOffset.UtcNow;
+                    AppendApplicantNote(failed, $"خطای موقت پایش/مرورگر؛ تلاش مجدد در {failed.NextAttemptAt:yyyy/MM/dd HH:mm}. جزئیات: {ex.Message}");
+                    SaveStore();
+                    Refresh();
+                    ScheduleCloudSync();
+                }
+                _activeAutomationApplicantId = null;
+                _preparedApplicantId = null;
+                _submissionTriggered = false;
+                _resultHandled = true;
+            }
         }
         finally { _automationBusy = false; }
     }
@@ -774,9 +799,12 @@ public partial class MainWindow : Window
             CleanupDecryptedDocument();
             if (_activeAutomationApplicantId is Guid failedId && _store.Applicants.FirstOrDefault(x => x.Id == failedId) is { } failed)
             {
+                await ReleaseActiveCloudClaimAsync(failedId, "خطا");
                 MarkApplicantForReview(failed, "آماده‌سازی مرورگر/بارگذاری مدرک ناموفق بود: " + ex.Message);
                 _activeAutomationApplicantId = null;
                 _preparedApplicantId = null;
+                _submissionTriggered = false;
+                _resultHandled = true;
             }
             AutomationStatus.Text = "آماده‌سازی فرم ناموفق بود: " + ex.Message;
         }
