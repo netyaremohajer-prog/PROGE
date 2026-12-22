@@ -10,6 +10,7 @@ using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -874,17 +875,37 @@ public partial class MainWindow : Window
             || value.Contains("capacity full") || value.Contains("fully booked") || value.Contains("appointments are full");
     }
 
+    private static string ExtractNsiaConfirmationNumber(string text)
+    {
+        var patterns = new[]
+        {
+            @"(?:شماره|کد)\\s*(?:پیگیری|تأیید|تایید|نوبت)\\s*[:：#-]?\\s*([A-Za-z0-9۰-۹٠-٩][A-Za-z0-9۰-۹٠-٩/_-]{3,39})",
+            @"(?:tracking|confirmation|appointment|reference)\\s*(?:number|no\\.?|id|code)\\s*[:：#-]?\\s*([A-Za-z0-9][A-Za-z0-9/_-]{3,39})"
+        };
+        foreach (var pattern in patterns)
+        {
+            var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (match.Success) return match.Groups[1].Value;
+        }
+        return "";
+    }
+
     private async Task CompleteAppointmentSuccessAsync(Applicant applicant, string pageText)
     {
         if (_resultHandled) return;
         _resultHandled = true;
         CleanupDecryptedDocument();
-        applicant.Status = "نوبت ثبت شد";
+        var confirmationNumber = ExtractNsiaConfirmationNumber(pageText);
+        var confirmed = !string.IsNullOrWhiteSpace(confirmationNumber);
+        applicant.Status = confirmed ? "نوبت ثبت شد" : "نیازمند بررسی";
         applicant.NextAttemptAt = null;
         applicant.UpdatedAt = DateTimeOffset.UtcNow;
         var confirmation = pageText.Length > 1500 ? pageText[..1500] : pageText;
         applicant.FormData["nsia_confirmation_text"] = confirmation;
-        AppendApplicantNote(applicant, "پاسخ موفق سامانه NSIA دریافت شد؛ رسید اصلی در پوشه بایگانی پرونده ذخیره شد.");
+        applicant.FormData["nsia_confirmation_number"] = confirmationNumber;
+        AppendApplicantNote(applicant, confirmed
+            ? $"شماره تأیید واقعی از صفحه پاسخ NSIA استخراج شد: {confirmationNumber}."
+            : "صفحه به مسیر موفقیت NSIA رفت، اما شماره تأیید/پیگیری قابل استخراج نبود؛ برای جلوگیری از اعلام موفقیت غیرقطعی، پرونده نیازمند بررسی پاسخ اصلی سامانه است.");
         SaveStore();
         Refresh();
         try
@@ -897,15 +918,21 @@ public partial class MainWindow : Window
             await AppointmentBrowser.CoreWebView2.CapturePreviewAsync(
                 Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
             RefreshReceiptList();
-            AutomationStatus.Text = $"نوبت «{applicant.Name}» ثبت شد؛ پاسخ اصلی، JPG صفحه و رسید بایگانی در {folder} ذخیره شدند.";
+            AutomationStatus.Text = confirmed
+                ? $"نوبت «{applicant.Name}» با شماره تأیید {confirmationNumber} ثبت شد؛ پاسخ اصلی و JPG در {folder} ذخیره شدند."
+                : $"صفحه موفقیت باز شد، اما شماره تأیید پیدا نشد؛ پرونده «{applicant.Name}» برای بررسی کنار گذاشته شد. پاسخ در {folder} ذخیره شد.";
         }
         catch (Exception ex)
         {
-            AutomationStatus.Text = $"نوبت ثبت شد، اما ذخیره رسید با خطا روبه‌رو شد: {ex.Message}";
+            AutomationStatus.Text = confirmed
+                ? $"شماره تأیید {confirmationNumber} دریافت شد، اما ذخیره رسید با خطا روبه‌رو شد: {ex.Message}"
+                : $"شماره تأیید قابل استخراج نبود و ذخیره پاسخ نیز با خطا روبه‌رو شد: {ex.Message}";
         }
         _activeAutomationApplicantId = null;
         _preparedApplicantId = null;
-        QueueStatus.Text = $"پرونده «{applicant.Name}» تکمیل شد؛ پرونده بعدی در نوبت بررسی قرار می‌گیرد.";
+        QueueStatus.Text = confirmed
+            ? $"پرونده «{applicant.Name}» با شماره تأیید {confirmationNumber} تکمیل شد؛ پرونده بعدی بررسی می‌شود."
+            : $"پرونده «{applicant.Name}» نیازمند بررسی پاسخ NSIA است؛ پرونده بعدی بررسی می‌شود.";
         ScheduleCloudSync();
     }
 
