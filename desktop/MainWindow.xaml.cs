@@ -623,9 +623,11 @@ public partial class MainWindow : Window
     {
         _store.MonitoringEnabled = false;
         SaveStore();
-        AutomationStatus.Text = _activeAutomationApplicantId is null
-            ? "پایش متوقف شد."
-            : "پایش متوقف شد؛ نشست فعلی و CAPTCHA باز باقی می‌ماند و تا شروع مجدد اقدامی انجام نمی‌شود.";
+        AutomationStatus.Text = _submissionTriggered
+            ? "پایش صف متوقف شد؛ اما پاسخ ارسال جاری برای جلوگیری از ثبت تکراری همچنان بررسی می‌شود."
+            : _activeAutomationApplicantId is null
+                ? "پایش متوقف شد."
+                : "پایش صف متوقف شد؛ نشست فعلی و CAPTCHA باز می‌ماند و پس از شروع مجدد ادامه می‌یابد.";
     }
 
     private async void OpenAppointmentForm_Click(object sender, RoutedEventArgs e)
@@ -641,7 +643,7 @@ public partial class MainWindow : Window
 
     private async void AutomationTimer_Tick(object? sender, EventArgs e)
     {
-        if (!_store.MonitoringEnabled || _automationBusy) return;
+        if ((!_store.MonitoringEnabled && !_submissionTriggered) || _automationBusy) return;
         _automationBusy = true;
         try
         {
@@ -706,7 +708,7 @@ public partial class MainWindow : Window
 
     private async void Browser_NavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (_activeAutomationApplicantId is not Guid id || !_store.MonitoringEnabled || _resultHandled) return;
+        if (_activeAutomationApplicantId is not Guid id || (!_store.MonitoringEnabled && !_submissionTriggered) || _resultHandled) return;
         if (!e.IsSuccess)
         {
             var wasSubmitted = _submissionTriggered;
