@@ -31,6 +31,8 @@ public sealed class Applicant
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
     public Dictionary<string, string> FormData { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string DocumentPath { get; set; } = "";
+    public string CloudDocumentKey { get; set; } = "";
+    public bool CloudDocumentUploadPending { get; set; }
     public DateTimeOffset? NextAttemptAt { get; set; }
     public int Attempts { get; set; }
 }
@@ -94,6 +96,7 @@ public partial class MainWindow : Window
     private bool _syncing;
     private string? _activeCloudClaimId;
     private string _selectedDocumentPath = "";
+    private bool _selectedDocumentChanged;
     private readonly DispatcherTimer _localMonitorTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly DispatcherTimer _automationTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _automationBusy;
@@ -104,7 +107,7 @@ public partial class MainWindow : Window
     private bool _submissionTriggered;
     private string? _activeDecryptedDocumentPath;
     private static readonly byte[] DocumentEntropy = Encoding.UTF8.GetBytes("PROGE:attachment:v1");
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly DispatcherTimer _agentTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
     private readonly ObservableCollection<Applicant> _visibleQueue = [];
@@ -353,6 +356,7 @@ public partial class MainWindow : Window
             existing.Note = NoteInput.Text.Trim();
             existing.FormData = ReadNsiaFormData();
             existing.DocumentPath = _selectedDocumentPath;
+            if (_selectedDocumentChanged) existing.CloudDocumentUploadPending = true;
             existing.UpdatedAt = DateTimeOffset.UtcNow;
             FormMessage.Text = "پرونده ویرایش شد.";
         }
@@ -367,6 +371,7 @@ public partial class MainWindow : Window
                 Note = NoteInput.Text.Trim(),
                 FormData = ReadNsiaFormData(),
                 DocumentPath = _selectedDocumentPath,
+                CloudDocumentUploadPending = !string.IsNullOrWhiteSpace(_selectedDocumentPath) && File.Exists(_selectedDocumentPath),
                 CreatedAt = DateTimeOffset.UtcNow,
                 UpdatedAt = DateTimeOffset.UtcNow
             });
@@ -511,6 +516,7 @@ public partial class MainWindow : Window
         NationalIdInput.Clear();
         NoteInput.Clear();
         _selectedDocumentPath = "";
+        _selectedDocumentChanged = false;
         DocumentPathText.Text = "فایلی انتخاب نشده";
         LoadNsiaFormData(new(StringComparer.OrdinalIgnoreCase));
         CityInput.SelectedIndex = 0;
@@ -1420,6 +1426,24 @@ public partial class MainWindow : Window
                 Notes = a.Note, Status = CloudStatus(a.Status), FormData = GetFormDataForSync(a), CreatedAt = a.CreatedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
                 UpdatedAt = (a.UpdatedAt == default ? a.CreatedAt.ToUniversalTime() : a.UpdatedAt.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture)
             }).ToList();
+            using (var capabilityRequest = new HttpRequestMessage(HttpMethod.Get, _store.WorkerUrl + "/api/agent/health"))
+            {
+                capabilityRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+                using var capabilityResponse = await Http.SendAsync(capabilityRequest);
+                if (capabilityResponse.IsSuccessStatusCode)
+                {
+                    using var capability = await capabilityResponse.Content.ReadFromJsonAsync<JsonDocument>(options);
+                    var documentsReady = capability?.RootElement.TryGetProperty("documentStorageReady", out var ready) == true && ready.ValueKind == JsonValueKind.True;
+                    if (documentsReady)
+                    {
+                        foreach (var pendingDocument in _store.Applicants.Where(a => a.CloudDocumentUploadPending && a.Id.ToString() != _activeCloudClaimId && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath)).ToArray())
+                        {
+                            try { await UploadCloudDocumentAsync(pendingDocument); }
+                            catch (Exception uploadError) { StatusText.Text = "● بارگذاری مدرک در فضای ابری ناموفق؛ نسخه محلی حفظ شد: " + uploadError.Message; }
+                        }
+                    }
+                }
+            }
             var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var pushBatches = Math.Max((payload.Count + 1999) / 2000, (deletedIdsSent.Length + 1999) / 2000);
             for (var batch = 0; batch < pushBatches; batch++)
@@ -1481,11 +1505,13 @@ public partial class MainWindow : Window
                 }
                 // A document upload changes applicant_documents, not applicants.updated_at.
                 // Therefore it must be downloaded even when the applicant record itself is unchanged.
-                if (!string.IsNullOrWhiteSpace(remote.DocumentKey) && (string.IsNullOrWhiteSpace(local.DocumentPath) || !File.Exists(local.DocumentPath)))
+                if (!local.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(remote.DocumentKey)
+                    && (!string.Equals(local.CloudDocumentKey, remote.DocumentKey, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(local.DocumentPath) || !File.Exists(local.DocumentPath)))
                 {
                     try
                     {
                         local.DocumentPath = await DownloadCloudDocumentAsync(id);
+                        local.CloudDocumentKey = remote.DocumentKey;
                         local.FormData ??= new(StringComparer.OrdinalIgnoreCase);
                         local.FormData["document_ready"] = "true";
                         local.UpdatedAt = DateTimeOffset.UtcNow;
@@ -1498,6 +1524,11 @@ public partial class MainWindow : Window
                         StatusText.Text = "● دریافت مدرک ابری ناموفق؛ پرونده تا دریافت مدرک وارد صف نمی‌شود: " + documentError.Message;
                     }
                 }
+                else if (string.IsNullOrWhiteSpace(remote.DocumentKey) && !string.IsNullOrWhiteSpace(local.CloudDocumentKey))
+                {
+                    local.CloudDocumentKey = "";
+                    changed = true;
+                }
             }
             if (changed) { SaveStore(); Refresh(); }
             StatusText.Text = $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
@@ -1509,6 +1540,33 @@ public partial class MainWindow : Window
             if (showResult) MessageBox.Show($"همگام‌سازی انجام نشد: {ex.Message}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _syncing = false; }
+    }
+
+    private async Task UploadCloudDocumentAsync(Applicant applicant)
+    {
+        if (string.IsNullOrWhiteSpace(applicant.DocumentPath) || !File.Exists(applicant.DocumentPath))
+            throw new FileNotFoundException("فایل مدرک محلی پیدا نشد.");
+        var path = applicant.DocumentPath;
+        var sourcePath = path.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase) ? path[..^6] : path;
+        var extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+        var contentType = extension switch { ".pdf" => "application/pdf", ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", _ => "" };
+        if (string.IsNullOrWhiteSpace(contentType)) throw new InvalidDataException("فرمت فایل برای بارگذاری ابری مجاز نیست.");
+        var storedBytes = await File.ReadAllBytesAsync(path);
+        var plainBytes = path.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase)
+            ? ProtectedData.Unprotect(storedBytes, DocumentEntropy, DataProtectionScope.CurrentUser)
+            : storedBytes;
+        if (plainBytes.Length is 0 or > 10 * 1024 * 1024) throw new InvalidDataException("حجم فایل باید حداکثر ۱۰ مگابایت باشد.");
+        using var request = new HttpRequestMessage(HttpMethod.Put, _store.WorkerUrl + "/api/agent/applicants/" + applicant.Id + "/document");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
+        request.Headers.Add("X-File-Name", Uri.EscapeDataString(Path.GetFileName(sourcePath)));
+        request.Content = new ByteArrayContent(plainBytes);
+        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException($"بارگذاری مدرک ابری ناموفق بود: {(int)response.StatusCode}");
+        using var result = await response.Content.ReadFromJsonAsync<JsonDocument>() ?? throw new InvalidDataException("پاسخ بارگذاری مدرک خالی است.");
+        applicant.CloudDocumentKey = result.RootElement.GetProperty("documentKey").GetString() ?? "";
+        applicant.CloudDocumentUploadPending = false;
+        SaveStore();
     }
 
     private async Task<string> DownloadCloudDocumentAsync(Guid applicantId)
@@ -1644,7 +1702,7 @@ public partial class MainWindow : Window
     {
         var dialog=new Microsoft.Win32.OpenFileDialog{Title="انتخاب تصویر یا PDF تذکره/مدرک",Filter="مدارک (*.pdf;*.jpg;*.jpeg;*.png)|*.pdf;*.jpg;*.jpeg;*.png|همه فایل‌ها (*.*)|*.*"};
         if(dialog.ShowDialog()!=true)return;
-        try{var folder=Path.Combine(_directory,"attachments");Directory.CreateDirectory(folder);var id=_editingId?.ToString()??Guid.NewGuid().ToString("N");var target=Path.Combine(folder,id+"_"+Path.GetFileName(dialog.FileName)+".dpapi");var encrypted=ProtectedData.Protect(File.ReadAllBytes(dialog.FileName),DocumentEntropy,DataProtectionScope.CurrentUser);File.WriteAllBytes(target,encrypted);_selectedDocumentPath=target;DocumentPathText.Text=Path.GetFileName(target);FormMessage.Text="فایل مدرک در فضای محلی برنامه کپی شد.";}
+        try{var folder=Path.Combine(_directory,"attachments");Directory.CreateDirectory(folder);var id=_editingId?.ToString()??Guid.NewGuid().ToString("N");var target=Path.Combine(folder,id+"_"+Path.GetFileName(dialog.FileName)+".dpapi");var encrypted=ProtectedData.Protect(File.ReadAllBytes(dialog.FileName),DocumentEntropy,DataProtectionScope.CurrentUser);File.WriteAllBytes(target,encrypted);_selectedDocumentPath=target;_selectedDocumentChanged=true;DocumentPathText.Text=Path.GetFileName(target);FormMessage.Text="فایل مدرک در فضای محلی برنامه کپی شد.";}
         catch(Exception ex){MessageBox.Show("کپی فایل انجام نشد: "+ex.Message,"مدرک",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private Dictionary<string,object> GetBrowserDetails()
