@@ -22,6 +22,15 @@ jobs:
         run: |
           Copy-Item web/worker.js web/worker.mjs
           node --check web/worker.mjs
+      - name: Validate web UI JavaScript
+        shell: pwsh
+        run: |
+          $html = Get-Content web/index.html -Raw
+          $match = [regex]::Match($html, '<script>([\\s\\S]*?)</script>')
+          if (-not $match.Success) { throw 'web/index.html script not found' }
+          Set-Content -Path web/ui-check.mjs -Value $match.Groups[1].Value
+          node --check web/ui-check.mjs
+          Remove-Item web/ui-check.mjs
       - name: Restore
         run: dotnet restore desktop/PROGE.Desktop.csproj
       - name: Build
