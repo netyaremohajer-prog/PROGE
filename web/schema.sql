@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS applicants(id TEXT PRIMARY KEY,full_name TEXT NOT NULL,city TEXT NOT NULL DEFAULT 'مشهد',national_id TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'در انتظار',created_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS idx_applicants_status_id ON applicants(status,id);
