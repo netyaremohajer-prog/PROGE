@@ -374,6 +374,8 @@ public partial class MainWindow : Window
         MessageBox.Show("تنظیمات ذخیره شد.", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    private async void SyncNow_Click(object sender, RoutedEventArgs e) => await SyncCloudAsync(true);
+
     private async Task SyncCloudAsync(bool showResult)
     {
         if (_syncing || string.IsNullOrWhiteSpace(_agentToken) || string.IsNullOrWhiteSpace(_store.WorkerUrl)) return;
