@@ -7,3 +7,7 @@ workers_dev = true
 binding = "DB"
 database_name = "proge-applicants"
 database_id = "01043543-04a3-49ff-a295-8a8910c2f200"
+
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "proge-documents"
