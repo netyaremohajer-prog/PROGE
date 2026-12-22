@@ -132,6 +132,12 @@ public partial class MainWindow : Window
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                 if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
                 if (item.UpdatedAt == default) item.UpdatedAt = item.CreatedAt;
+                if (item.Status is "در حال پردازش" or "در انتظار CAPTCHA")
+                {
+                    item.Status = "در صف";
+                    item.NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(1);
+                    AppendApplicantNote(item, "برنامه هنگام پردازش بسته یا راه‌اندازی مجدد شد؛ پرونده برای تلاش مجدد به صف برگشت.");
+                }
             }
         }
         catch (Exception ex)
