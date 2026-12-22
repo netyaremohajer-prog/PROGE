@@ -136,8 +136,23 @@ public partial class MainWindow : Window
         _automationTimer.Tick += AutomationTimer_Tick;
         _automationTimer.Start();
         _localMonitorTimer.Start();
-        if (_store.MonitoringEnabled) _ = EnsureAutomationBrowserAsync();
+        if (_store.MonitoringEnabled) _ = RestoreMonitoringAfterStartupAsync();
         UpdateLocalBrowserMonitor();
+    }
+
+    private async Task RestoreMonitoringAfterStartupAsync()
+    {
+        try
+        {
+            await EnsureAutomationBrowserAsync();
+            AutomationStatus.Text = "پایش ذخیره‌شده پس از راه‌اندازی برنامه بازیابی شد.";
+        }
+        catch (Exception ex)
+        {
+            _store.MonitoringEnabled = false;
+            SaveStore();
+            AutomationStatus.Text = "بازیابی پایش پس از راه‌اندازی ناموفق بود؛ برای جلوگیری از صف ظاهراً فعال، پایش خاموش شد. مرورگر WebView2 را بررسی کنید: " + ex.Message;
+        }
     }
 
     private void LoadStore()
