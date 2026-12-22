@@ -1,12 +1,32 @@
+[CmdletBinding()]
+param(
+    [switch]$Run,
+    [switch]$Clean
+)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $project = Join-Path $root "desktop\PROGE.Desktop.csproj"
 $out = Join-Path $root "artifacts\PROGE"
+
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    throw ".NET 10 SDK پیدا نشد. ابتدا SDK را نصب کنید: https://dotnet.microsoft.com/download/dotnet/10.0"
+}
 if (-not (Test-Path $project)) { throw "Desktop project not found: $project" }
+if ($Clean -and (Test-Path $out)) { Remove-Item $out -Recurse -Force }
+
+Write-Host "==> Restore" -ForegroundColor Cyan
 dotnet restore $project
-if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed." }
+if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed ($LASTEXITCODE)." }
+
+Write-Host "==> Build Release" -ForegroundColor Cyan
 dotnet build $project -c Release --no-restore
-if ($LASTEXITCODE -ne 0) { throw "dotnet build failed." }
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $out
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
-Write-Host "Build completed: $out\PROGE.exe"
+if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)." }
+
+Write-Host "==> Publish Windows x64 (self-contained)" -ForegroundColor Cyan
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
+
+$app = Join-Path $out "PROGE.exe"
+if (-not (Test-Path $app)) { throw "Publish finished but PROGE.exe was not created." }
+Write-Host "Build completed: $app" -ForegroundColor Green
+if ($Run) { Start-Process -FilePath $app -WorkingDirectory $out }
