@@ -729,14 +729,16 @@ public partial class MainWindow : Window
                 var phone = Value(phoneCol);
                 if (_store.Applicants.Any(x => x.Name == name && x.Phone == phone)) continue;
                 var city = Value(cityCol);
+                var importedFormData = formColumns.Where(pair => pair.Value >= 0).ToDictionary(pair => pair.Key, pair => Value(pair.Value), StringComparer.OrdinalIgnoreCase);
+                importedFormData.TryGetValue("surname", out var importedSurname);
                 _store.Applicants.Add(new Applicant
                 {
-                    Name = name,
+                    Name = string.Join(" ", new[] { name, importedSurname ?? "" }.Where(value => !string.IsNullOrWhiteSpace(value))),
                     Phone = phone,
                     NationalId = Value(nationalIdCol),
                     City = city == "زاهدان" ? "زاهدان" : "مشهد",
                     Note = Value(noteCol),
-                    FormData = formColumns.Where(pair => pair.Value >= 0).ToDictionary(pair => pair.Key, pair => Value(pair.Value), StringComparer.OrdinalIgnoreCase),
+                    FormData = importedFormData,
                     CreatedAt = DateTimeOffset.UtcNow.AddTicks(added++),
                     UpdatedAt = DateTimeOffset.UtcNow
                 });
