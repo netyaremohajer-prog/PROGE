@@ -220,6 +220,9 @@ public partial class MainWindow : Window
                 item.Status = string.IsNullOrWhiteSpace(item.Status) ? "جدید" : item.Status;
                 item.City = item.City is "مشهد" or "زاهدان" ? item.City : "مشهد";
                 item.DocumentPath ??= "";
+                item.CloudDocumentKey ??= "";
+                if (string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
+                    item.CloudDocumentUploadPending = true;
                 item.FormData ??= new(StringComparer.OrdinalIgnoreCase);
                 if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                 if (item.CreatedAt == default) item.CreatedAt = DateTimeOffset.Now;
@@ -1531,7 +1534,10 @@ public partial class MainWindow : Window
                 }
             }
             if (changed) { SaveStore(); Refresh(); }
-            StatusText.Text = $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
+            var pendingDocumentCount = _store.Applicants.Count(a => a.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath));
+            StatusText.Text = pendingDocumentCount > 0
+                ? $"● همگام‌سازی اطلاعات موفق؛ {cloud.Items.Count} پرونده | {pendingDocumentCount} مدرک منتظر فعال‌شدن فضای R2/بارگذاری است"
+                : $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
             if (showResult) MessageBox.Show($"همگام‌سازی دوطرفه انجام شد. تعداد پرونده‌های دریافتی: {cloud.Items.Count}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
