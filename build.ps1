@@ -30,8 +30,20 @@ if ($node) {
     } finally {
         if (Test-Path $workerCheck) { Remove-Item $workerCheck -Force }
     }
+    $webUiSource = Join-Path $root "web\index.html"
+    $webUi = Get-Content -LiteralPath $webUiSource -Raw
+    $scriptMatch = [regex]::Match($webUi, '<script>([\s\S]*?)</script>')
+    if (-not $scriptMatch.Success) { throw "Web panel JavaScript was not found in web\index.html." }
+    $uiCheck = Join-Path $env:TEMP ("proge-ui-" + [Guid]::NewGuid().ToString("N") + ".mjs")
+    try {
+        [System.IO.File]::WriteAllText($uiCheck, $scriptMatch.Groups[1].Value, [System.Text.UTF8Encoding]::new($false))
+        node --check $uiCheck
+        if ($LASTEXITCODE -ne 0) { throw "Web panel JavaScript syntax check failed." }
+    } finally {
+        if (Test-Path $uiCheck) { Remove-Item $uiCheck -Force }
+    }
 } else {
-    Write-Host "Node.js not found; Worker syntax check skipped (desktop build continues)." -ForegroundColor Yellow
+    Write-Host "Node.js not found; Worker and web UI syntax checks skipped (desktop build continues)." -ForegroundColor Yellow
 }
 if ($Clean -and (Test-Path $out)) { Remove-Item $out -Recurse -Force }
 
