@@ -535,7 +535,6 @@ public partial class MainWindow : Window
             }).ToList();
             using var push = new HttpRequestMessage(HttpMethod.Post, _store.WorkerUrl + "/api/agent/sync");
             push.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _agentToken);
-            push.Content = JsonContent.Create(new { items = payload, deletedIds = _store.DeletedApplicantIds.ToArray() });
             var deletedIdsSent = _store.DeletedApplicantIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             push.Content = JsonContent.Create(new { items = payload, deletedIds = deletedIdsSent });
             using var pushed = await Http.SendAsync(push);
