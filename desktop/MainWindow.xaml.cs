@@ -953,6 +953,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (url.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase) && _preparedApplicantId != id)
+        {
+            await PrepareApplicantFormAsync(id);
+            return;
+        }
+
         if (url.Contains("/appointment_form", StringComparison.OrdinalIgnoreCase)
             && _preparedApplicantId == id && !_submissionTriggered)
         {
