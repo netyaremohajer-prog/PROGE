@@ -123,6 +123,9 @@
          <DataGridTextColumn Header="نام متقاضی" Binding="{Binding Name}" Width="2*"/>
          <DataGridTextColumn Header="شماره تماس" Binding="{Binding Phone}" Width="*"/>
          <DataGridTextColumn Header="شهر" Binding="{Binding City}" Width="*"/>
+       <DataGridTextColumn Header="وضعیت پردازش" Binding="{Binding Status}" Width="*"/>
+       <DataGridTextColumn Header="تلاش‌ها" Binding="{Binding Attempts}" Width="Auto"/>
+       <DataGridTextColumn Header="تلاش بعدی" Binding="{Binding NextAttemptAt, StringFormat={}{0:HH:mm}}" Width="*"/>
          <DataGridTextColumn Header="وضعیت" Binding="{Binding Status}" Width="*"/>
          <DataGridTextColumn Header="یادداشت پرونده" Binding="{Binding Note}" Width="3*"/>
          <DataGridTextColumn Header="تاریخ ثبت" Binding="{Binding CreatedAt, StringFormat={}{0:yyyy/MM/dd HH:mm}}" Width="*"/>
