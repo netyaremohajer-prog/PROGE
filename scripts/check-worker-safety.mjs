@@ -36,6 +36,10 @@ assert(worker.includes("validateApplicantData"), "Server-side applicant validati
 assert(worker.includes("lease_until>=?"), "Expired leases must not be renewed or completed.");
 
 assert(desktop.includes("_store.AgentId"), "Desktop must use a unique persisted Agent ID.");
+assert(desktop.includes("Environment.SpecialFolder.MyDocuments") && desktop.includes('"PROGE"'), "Desktop data root must be on the local Windows Documents folder.");
+assert(desktop.includes("MigrateLegacyLocalData()") && desktop.includes("TryGetMigratedLocalPath"), "Existing LocalAppData records and attachment paths must migrate safely.");
+assert(desktop.includes("OpenLocalDataFolder_Click") && xaml.includes('Click="OpenLocalDataFolder_Click"'), "Users must be able to open the local Windows data folder.");
+assert(desktop.includes('Path.Combine(_directory, "attachments")') && desktop.includes('Path.Combine(_directory, "Receipts")'), "Applicant attachments and receipts must remain under the local Windows data root.");
 assert(!desktop.includes('"desktop-main"'), "A fixed shared Agent ID must not remain.");
 assert(desktop.includes("ActiveCloudClaimId") && desktop.includes("RecoverActiveCloudClaimAsync"), "Cloud claim recovery must persist across restarts.");
 assert(desktop.includes("CloudDocumentUploadPending") && desktop.includes("UploadCloudDocumentAsync"), "Local attachments must be queued for private cloud upload.");
