@@ -1819,9 +1819,9 @@ public partial class MainWindow : Window
                 }
             }
             if (changed) { SaveStore(); Refresh(); }
-            var pendingDocumentCount = _store.Applicants.Count(a => a.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath));
+            var pendingDocumentCount = _store.Applicants.Count(a => a.CloudQueueEnabled && a.CloudDocumentUploadPending && !string.IsNullOrWhiteSpace(a.DocumentPath) && File.Exists(a.DocumentPath));
             StatusText.Text = pendingDocumentCount > 0
-                ? $"● همگام‌سازی اطلاعات موفق؛ {cloud.Items.Count} پرونده | {pendingDocumentCount} مدرک منتظر فعال‌شدن فضای R2/بارگذاری است"
+                ? $"● همگام‌سازی اطلاعات موفق؛ {cloud.Items.Count} پرونده | {pendingDocumentCount} مدرک فقط پس از اشتراک‌گذاری صریح ابری بارگذاری می‌شود"
                 : $"● همگام‌سازی ابری موفق؛ {cloud.Items.Count} پرونده";
             if (showResult) MessageBox.Show($"همگام‌سازی دوطرفه انجام شد. تعداد پرونده‌های دریافتی: {cloud.Items.Count}", "PROGE", MessageBoxButton.OK, MessageBoxImage.Information);
         }
