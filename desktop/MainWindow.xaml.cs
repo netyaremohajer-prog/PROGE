@@ -102,7 +102,8 @@ public sealed class Store
 
 public partial class MainWindow : Window
 {
-    private readonly string _directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PROGE");
+    private readonly string _directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PROGE");
+    private readonly string _legacyDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PROGE");
     private readonly string _file;
     private Store _store = new();
     private string _agentToken = "";
@@ -129,7 +130,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Applicant> _visibleApplicants = [];
     private readonly ObservableCollection<Applicant> _visibleQueue = [];
     private readonly ObservableCollection<ReceiptArchiveEntry> _visibleReceipts = [];
-    private string ReceiptRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PROGE", "Receipts");
+    private string ReceiptRoot => Path.Combine(_directory, "Receipts");
 
     public MainWindow()
     {
@@ -137,6 +138,7 @@ public partial class MainWindow : Window
         CleanupStaleDecryptedDocuments();
         Closing += (_, _) => CleanupDecryptedDocument();
         _file = Path.Combine(_directory, "data.json");
+        MigrateLegacyLocalData();
         LoadStore();
         _store.AgentId = string.IsNullOrWhiteSpace(_store.AgentId) ? Guid.NewGuid().ToString("N") : _store.AgentId;
         _activeCloudClaimId = string.IsNullOrWhiteSpace(_store.ActiveCloudClaimId) ? null : _store.ActiveCloudClaimId;
@@ -230,6 +232,60 @@ public partial class MainWindow : Window
         }
     }
 
+    private void MigrateLegacyLocalData()
+    {
+        if (!Directory.Exists(_legacyDirectory)) return;
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            foreach (var source in Directory.EnumerateFiles(_legacyDirectory, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(_legacyDirectory, source);
+                if (Path.IsPathRooted(relative) || relative == ".."
+                    || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+                var destination = Path.Combine(_directory, relative);
+                if (File.Exists(destination)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(source, destination, overwrite: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("انتقال امن اطلاعات قدیمی به پوشه محلی Documents کامل نشد. نسخه قبلی حذف نشده و حفظ شده است. برنامه مسیر قبلی را نیز برای بازیابی نگه می‌دارد.\n\nجزئیات: " + ex.Message,
+                "انتقال اطلاعات محلی", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private bool TryGetMigratedLocalPath(string path, out string migratedPath)
+    {
+        migratedPath = path;
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            var relative = Path.GetRelativePath(_legacyDirectory, fullPath);
+            if (Path.IsPathRooted(relative) || relative == ".."
+                || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return false;
+            var candidate = Path.Combine(_directory, relative);
+            if (!File.Exists(candidate)) return false;
+            migratedPath = candidate;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private void OpenLocalDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            Process.Start(new ProcessStartInfo("explorer.exe", _directory) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("بازکردن پوشه اطلاعات محلی ناموفق بود: " + ex.Message, "پوشه اطلاعات", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void LoadStore()
     {
         if (!File.Exists(_file)) return;
@@ -269,6 +325,9 @@ public partial class MainWindow : Window
                 item.Status = string.IsNullOrWhiteSpace(item.Status) ? "جدید" : item.Status;
                 item.City = item.City is "مشهد" or "زاهدان" ? item.City : "مشهد";
                 item.DocumentPath ??= "";
+                if (!string.IsNullOrWhiteSpace(item.DocumentPath)
+                    && TryGetMigratedLocalPath(item.DocumentPath, out var migratedDocumentPath))
+                    item.DocumentPath = migratedDocumentPath;
                 item.CloudDocumentKey ??= "";
                 if (string.IsNullOrWhiteSpace(item.CloudDocumentKey) && !string.IsNullOrWhiteSpace(item.DocumentPath) && File.Exists(item.DocumentPath))
                     item.CloudDocumentUploadPending = true;
